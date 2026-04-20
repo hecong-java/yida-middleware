@@ -1,183 +1,116 @@
 # Pitfalls Research: 宜搭-金蝶中间件
 
 **Researched:** 2026-04-20
-**Domain:** 宜搭-YiDa ↔ 金蝶云星空 数据同步中间件
+**Domain:** Enterprise Integration Middleware (YiDa ↔ Kingdee)
 
 ## Critical Pitfalls
 
-### 1. 金蝶WebAPI会话管理
-
-**问题:** 金蝶云星空WebAPI使用Cookie-based认证，会话有超时机制（通常20-30分钟）。长时间不活跃后Cookie失效，后续请求返回认证错误。
+### 1. Token过期导致数据提交失败
 
 **Warning Signs:**
-- 间歇性认证失败（特别是凌晨或周末后首次请求）
-- 同步任务突然全部失败，但手动测试正常
+- 金蝶API返回401错误码
+- 日志中出现频繁的Token刷新
+- 提交成功但数据不完整（Token中途过期）
 
 **Prevention:**
-- 实现Token自动刷新机制，每次请求前验证Cookie有效性
-- 认证失败时自动重新登录并重试请求
-- 不要缓存登录状态超过配置的超时时间
+- Token缓存 + 提前10分钟刷新（有效期7200秒，6600秒时刷新）
+- 401自动重试机制（最多1次，防止无限递归）
+- 线程安全的Token管理（单例模式）
 
-**Phase:** Phase 2 (Platform Connectors)
+**Phase:** Phase 1 — Token Manager模块必须实现
 
----
-
-### 2. 宜搭回调可靠性
-
-**问题:** 宜搭Webhook不保证100%送达。网络波动、服务器重启期间的事件可能丢失。宜搭回调有重试机制但次数有限。
+### 2. 宜搭OpenAPI数据结构与预期不符
 
 **Warning Signs:**
-- 宜搭有提交但中间件没收到回调
-- 数据不一致：宜搭有记录但金蝶没有
+- 字段取值为None/空
+- 字段名包含中文字符或空格
+- 子表单数据格式与文档描述不一致
 
 **Prevention:**
-- 不要完全依赖回调，实现定时补查机制（Celery Beat）
-- 同步记录需要唯一业务键（宜搭表单实例ID），用于去重和补查
-- 实现回调确认机制（及时返回200响应）
+- 先用Postman/curl测试宜搭OpenAPI返回的真实数据结构
+- 数据转换层做防御性编程（.get()取值，默认值兜底）
+- 字段映射配置化，便于快速调整
 
-**Phase:** Phase 3 (Core Sync Engine)
+**Phase:** Phase 1 — Transform模块需处理
 
----
-
-### 3. 采购订单主从数据一致性
-
-**问题:** 金蝶采购订单有主表（头信息）和从表（明细行），保存时需要一次性提交。如果只同步了头信息没同步明细行，金蝶端数据不完整。
+### 3. 金蝶API字段名或必填项变更
 
 **Warning Signs:**
-- 金蝶中有订单但没有明细行
-- 明细行数量与宜搭不一致
+- 金蝶API返回字段校验错误
+- 提交失败但Token有效
+- 金蝶系统升级后接口行为变化
 
 **Prevention:**
-- 设计同步任务为原子操作：头信息+明细行一起提交
-- 金蝶Save API支持一次性提交主从数据，确保使用完整数据包
-- 同步前验证数据完整性（必须有明细行才能提交）
+- 字段映射集中管理（transform.py单文件）
+- 金蝶API错误信息完整记录，便于定位
+- 关注金蝶版本更新通知
 
-**Phase:** Phase 3 (Core Sync Engine)
+**Phase:** Phase 1 — Kingdee Service模块
 
----
-
-### 4. 字段映射中的数据类型不匹配
-
-**问题:** 宜搭表单字段和金蝶单据字段的数据类型不完全对应。常见问题：
-- 日期格式不同（宜搭用时间戳，金蝶用字符串"/Date(xxx)/"）
-- 数字精度差异（宜搭可能用字符串存储金额）
-- 枚举值不同（供应商类型、币别编码等）
-- 必填字段差异（金蝶有必填字段宜搭没有）
+### 4. 网络超时导致请求丢失
 
 **Warning Signs:**
-- 金蝶API返回"字段XXX不能为空"或"数据格式不正确"
-- 同步成功率突然下降（新增字段或字段格式变更）
+- 宜搭连接器报超时
+- 中间件日志无请求记录
+- 金蝶已创建订单但中间件认为失败
 
 **Prevention:**
-- 字段映射引擎必须支持类型转换层
-- 金蝶必填字段在映射配置中标记，缺失时使用默认值或明确报错
-- 详细的错误日志，包含具体的字段名和值
+- 设置合理的HTTP超时时间（连接5s，读取30s）
+- 宜搭连接器配置重试策略
+- 响应中包含金蝶返回的单据编号，便于核对
 
-**Phase:** Phase 3 (Core Sync Engine - Field Mapping)
+**Phase:** Phase 1 — HTTP Client配置
 
----
-
-### 5. 幂等性问题
-
-**问题:** 网络超时或重试可能导致同一笔数据被同步多次。如果金蝶没有唯一约束，会产生重复采购订单。
+### 5. 宜搭连接器Body格式错误
 
 **Warning Signs:**
-- 金蝶中出现重复的采购订单
-- 同一个宜搭表单ID对应多个金蝶单据号
+- 中间件收到的请求体解析失败
+- formInstanceIdList为空或格式不对
+- 宜搭连接器测试报422错误
 
 **Prevention:**
-- 同步记录表记录 宜搭表单ID ↔ 金蝶单据ID 的映射关系
-- 推送前先查询是否已存在同步记录
-- 金蝶Save API支持指定单据ID更新（而非每次新建）
-- 使用数据库唯一约束保证映射关系不重复
+- Router层严格校验请求体（Pydantic model）
+- 返回清晰的错误信息帮助排查
+- 提供宜搭连接器配置文档和示例
 
-**Phase:** Phase 3 (Core Sync Engine)
+**Phase:** Phase 1 — Router模块
 
----
-
-### 6. 金蝶API限流
-
-**问题:** 金蝶云星空WebAPI有请求频率限制（具体限制取决于客户授权）。高频率调用可能被限流返回错误。
+### 6. 中文字符编码问题
 
 **Warning Signs:**
-- 批量同步时部分请求返回限流错误
-- 高峰时段同步延迟增加
+- 物料编码、供应商名称出现乱码
+- 金蝶接收到非法字符
+- JSON序列化/反序列化报错
 
 **Prevention:**
-- 实现请求速率控制（令牌桶/漏桶算法）
-- Celery Worker并发数控制在合理范围
-- 批量操作时分批发送，避免瞬间大量请求
-- 监控API响应时间，识别限流前兆
+- 统一使用UTF-8编码
+- FastAPI默认JSONResponse确保中文正确处理
+- httpx请求头指定Content-Type: application/json; charset=utf-8
 
-**Phase:** Phase 2 (Platform Connectors) + Phase 4 (Error Handling)
+**Phase:** Phase 1 — 全局
 
----
-
-### 7. 宜搭表单结构变更
-
-**问题:** 宜搭低代码平台允许用户修改表单结构（增删字段、修改类型）。如果宜搭管理员改了表单，字段映射配置可能失效。
+### 7. 并发请求下Token竞争
 
 **Warning Signs:**
-- 同步突然开始报字段不存在错误
-- 管理后台映射配置页面显示"字段已删除"
+- 多个请求同时刷新Token
+- Token刷新期间其他请求使用旧Token失败
+- 内存中Token状态不一致
 
 **Prevention:**
-- 字段映射配置关联宜搭字段版本
-- 同步前验证源数据与映射配置的兼容性
-- 不兼容时记录错误并通知管理员更新映射配置
-- 管理后台提供映射配置健康检查功能
+- asyncio.Lock保护Token刷新操作
+- Token Manager使用单例模式
+- 刷新期间其他请求等待而非各自刷新
 
-**Phase:** Phase 5 (Admin Dashboard)
+**Phase:** Phase 1 — Token Manager
 
----
+## Prevention Summary
 
-### 8. 网络超时与部分失败
-
-**问题:** 同步过程中可能遇到网络超时，但请求实际已经到达金蝶并被处理。如果简单重试，可能导致数据重复。
-
-**Warning Signs:**
-- 重试后出现重复数据
-- 同步记录状态不一致（记录失败但金蝶实际成功）
-
-**Prevention:**
-- 超时后先查询金蝶确认数据是否已存在
-- 使用查询-确认-重试模式，而非盲目重试
-- 所有写操作都基于唯一业务键做幂等处理
-
-**Phase:** Phase 4 (Error Handling)
-
----
-
-### 9. 密钥与凭证安全
-
-**问题:** 金蝶和宜搭的API凭证如果泄露或硬编码，存在安全风险。
-
-**Warning Signs:**
-- 凭证出现在日志中
-- 代码仓库中包含明文密钥
-
-**Prevention:**
-- 使用环境变量或加密存储管理凭证
-- 日志中脱敏处理（不输出完整Token/密钥）
-- 数据库中的敏感字段加密存储
-- .gitignore 忽略 .env 文件
-
-**Phase:** Phase 1 (Foundation)
-
----
-
-### 10. 缺少端到端测试策略
-
-**问题:** 中间件涉及两个外部系统的交互，本地难以完全模拟。没有好的测试策略会导致上线后频繁出问题。
-
-**Warning Signs:**
-- 本地测试通过但生产环境同步失败
-- 每次金蝶/宜搭API变更都需要手动验证
-
-**Prevention:**
-- 实现金蝶API Mock服务（基于真实API响应录制）
-- 实现宜搭回调Mock
-- 编写端到端测试用例覆盖完整同步流程
-- 保留金蝶测试环境用于集成测试
-
-**Phase:** 贯穿所有Phase，每个Phase都应包含对应的测试
+| Pitfall | Phase | Module | Priority |
+|---------|-------|--------|----------|
+| Token过期 | Phase 1 | token_manager | Critical |
+| 宜搭数据结构 | Phase 1 | yida_service | High |
+| 金蝶字段变更 | Phase 1 | transform | High |
+| 网络超时 | Phase 1 | config/http_client | Medium |
+| Body格式 | Phase 1 | router | High |
+| 编码问题 | Phase 1 | 全局 | Medium |
+| Token竞争 | Phase 1 | token_manager | Medium |
