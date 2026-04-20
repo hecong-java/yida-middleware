@@ -88,34 +88,34 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| SETUP-01 | Phase 1 | Pending |
-| SETUP-02 | Phase 1 | Pending |
-| SETUP-03 | Phase 1 | Pending |
-| AUTH-01 | Phase 1 | Pending |
-| AUTH-02 | Phase 1 | Pending |
-| AUTH-03 | Phase 1 | Pending |
-| AUTH-04 | Phase 1 | Pending |
-| AUTH-05 | Phase 1 | Pending |
-| DATA-01 | Phase 1 | Pending |
-| DATA-02 | Phase 1 | Pending |
-| XFORM-01 | Phase 1 | Pending |
-| XFORM-02 | Phase 1 | Pending |
-| XFORM-03 | Phase 1 | Pending |
-| KING-01 | Phase 1 | Pending |
-| KING-02 | Phase 1 | Pending |
-| KING-03 | Phase 1 | Pending |
-| API-01 | Phase 1 | Pending |
-| API-02 | Phase 1 | Pending |
-| API-03 | Phase 1 | Pending |
-| DEPL-01 | Phase 1 | Pending |
-| DEPL-02 | Phase 1 | Pending |
-| DEPL-03 | Phase 1 | Pending |
+| SETUP-01 | Phase 1: Project Foundation | Pending |
+| SETUP-02 | Phase 1: Project Foundation | Pending |
+| SETUP-03 | Phase 1: Project Foundation | Pending |
+| AUTH-01 | Phase 2: Authentication Layer | Pending |
+| AUTH-02 | Phase 2: Authentication Layer | Pending |
+| AUTH-03 | Phase 2: Authentication Layer | Pending |
+| AUTH-04 | Phase 2: Authentication Layer | Pending |
+| AUTH-05 | Phase 2: Authentication Layer | Pending |
+| DATA-01 | Phase 3: Data Flow Engine | Pending |
+| DATA-02 | Phase 3: Data Flow Engine | Pending |
+| XFORM-01 | Phase 3: Data Flow Engine | Pending |
+| XFORM-02 | Phase 3: Data Flow Engine | Pending |
+| XFORM-03 | Phase 3: Data Flow Engine | Pending |
+| KING-01 | Phase 3: Data Flow Engine | Pending |
+| KING-02 | Phase 3: Data Flow Engine | Pending |
+| KING-03 | Phase 3: Data Flow Engine | Pending |
+| API-01 | Phase 3: Data Flow Engine | Pending |
+| API-02 | Phase 3: Data Flow Engine | Pending |
+| API-03 | Phase 3: Data Flow Engine | Pending |
+| DEPL-01 | Phase 4: Deployment & Verification | Pending |
+| DEPL-02 | Phase 4: Deployment & Verification | Pending |
+| DEPL-03 | Phase 4: Deployment & Verification | Pending |
 
 **Coverage:**
 - v1 requirements: 22 total
 - Mapped to phases: 22
-- Unmapped: 0 ✓
+- Unmapped: 0
 
 ---
 *Requirements defined: 2026-04-20*
-*Last updated: 2026-04-20 after initial definition*
+*Last updated: 2026-04-20 after roadmap creation*
