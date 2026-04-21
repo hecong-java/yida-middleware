@@ -1,5 +1,7 @@
 import logging
+import logging.handlers
 import time
+from pathlib import Path
 
 import structlog
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -7,11 +9,14 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 
-def setup_logging(log_level: str = "INFO") -> None:
+def setup_logging(log_level: str = "INFO", log_dir: str = "") -> None:
     """Configure structlog for JSON output integrated with stdlib logging.
 
     Uses ProcessorFormatter to unify structlog and stdlib log output
     into a single JSON pipeline (Pitfall 3 prevention).
+
+    When log_dir is non-empty, also writes to a RotatingFileHandler in that
+    directory (D-05 dual-write: stdout to journald + file for persistence).
     """
     shared_processors = [
         structlog.stdlib.add_log_level,
@@ -40,13 +45,27 @@ def setup_logging(log_level: str = "INFO") -> None:
         foreign_pre_chain=shared_processors,
     )
 
-    handler = logging.StreamHandler()
-    handler.setFormatter(formatter)
+    # Stdout handler -- goes to journald via systemd
+    stdout_handler = logging.StreamHandler()
+    stdout_handler.setFormatter(formatter)
 
     root_logger = logging.getLogger()
     root_logger.handlers.clear()
-    root_logger.addHandler(handler)
+    root_logger.addHandler(stdout_handler)
     root_logger.setLevel(getattr(logging, log_level.upper(), logging.INFO))
+
+    # File handler for persistent logs (D-05 dual-write)
+    if log_dir:
+        log_path = Path(log_dir)
+        log_path.mkdir(parents=True, exist_ok=True)
+        file_handler = logging.handlers.RotatingFileHandler(
+            log_path / "app.log",
+            maxBytes=10 * 1024 * 1024,  # 10 MB
+            backupCount=5,
+            encoding="utf-8",
+        )
+        file_handler.setFormatter(formatter)
+        root_logger.addHandler(file_handler)
 
     # Silence noisy uvicorn.access logger to avoid duplicate request logs
     logging.getLogger("uvicorn.access").setLevel(logging.WARNING)

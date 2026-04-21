@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     # --- Server ---
     LOG_LEVEL: str = "INFO"
     SERVER_PORT: int = 8000
+    LOG_DIR: str = ""
 
 
 # Module-level singleton -- fails at import time if required vars are missing

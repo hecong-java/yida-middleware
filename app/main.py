@@ -5,7 +5,7 @@ from app.core.logging import RequestLoggingMiddleware, setup_logging
 from app.routers import api, health
 
 # Initialize logging before creating app (per D-08, D-10)
-setup_logging(settings.LOG_LEVEL)
+setup_logging(settings.LOG_LEVEL, settings.LOG_DIR)
 
 app = FastAPI(
     title="YiDa-Kingdee Middleware",
