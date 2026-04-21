@@ -1,0 +1,19 @@
+[Unit]
+Description=YiDa-Kingdee Middleware (FastAPI + Uvicorn)
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/yida-kingdee-middleware
+Environment="PATH=/opt/yida-kingdee-middleware/venv/bin:/usr/local/bin:/usr/bin:/bin"
+ExecStart=/opt/yida-kingdee-middleware/venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips='*'
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+PrivateTmp=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
