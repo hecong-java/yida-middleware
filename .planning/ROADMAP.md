@@ -12,7 +12,7 @@ Build a FastAPI middleware that bridges YiDa (DingTalk low-code platform) and Ki
 
 Decimal phases appear between their surrounding integers in numeric order.
 
-- [ ] **Phase 1: Project Foundation** - FastAPI skeleton, config management, structured logging
+- [x] **Phase 1: Project Foundation** - FastAPI skeleton, config management, structured logging
 - [ ] **Phase 2: Authentication Layer** - Kingdee token lifecycle, DingTalk token, API Key inbound auth
 - [ ] **Phase 3: Data Flow Engine** - YiDa query, field mapping, Kingdee submission, API endpoint
 - [ ] **Phase 4: Deployment & Verification** - Uvicorn, Systemd, Nginx, HTTPS, live integration test
@@ -44,12 +44,11 @@ Plans:
   3. DingTalk access_token is obtained and usable for YiDa OpenAPI calls
   4. Inbound requests without a valid X-API-Key header are rejected with 401 status
   5. Concurrent token refresh requests are protected by a lock to prevent race conditions
-**Plans**: TBD
+**Plans**: 2 plans
 
 Plans:
-- [ ] 02-01: TBD
-- [ ] 02-02: TBD
-- [ ] 02-03: TBD
+- [ ] 02-01-PLAN.md -- API Key inbound auth with FastAPI Depends, /api/ route protection, tests
+- [ ] 02-02-PLAN.md -- Kingdee/DingTalk token managers with lazy-load, passive refresh, asyncio.Lock, tests
 
 ### Phase 3: Data Flow Engine
 **Goal**: The complete end-to-end pipeline works -- receive YiDa trigger, query form data, transform to Kingdee format, submit purchase order, return result
@@ -92,6 +91,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Project Foundation | 0/2 | Planning complete | - |
-| 2. Authentication Layer | 0/3 | Not started | - |
+| 2. Authentication Layer | 0/2 | Planning complete | - |
 | 3. Data Flow Engine | 0/4 | Not started | - |
 | 4. Deployment & Verification | 0/3 | Not started | - |
