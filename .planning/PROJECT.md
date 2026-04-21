@@ -18,12 +18,15 @@
 - [x] 宜搭侧API Key简单鉴权 — Validated in Phase 02: Authentication Layer (X-API-Key via FastAPI dependency injection)
 - [x] 金蝶Token自动获取、缓存与刷新（有效期2小时，提前10分钟刷新） — Validated in Phase 02: Authentication Layer (KingdeeTokenManager with lazy load + passive refresh)
 
+### Validated
+
+- [x] 宜搭可通过HTTP连接器触发中间件，传递formUuid和formInstanceIdList — Validated in Phase 03: Data Flow Engine (POST /api/purchase-order/sync endpoint)
+- [x] 中间件可调用宜搭OpenAPI查询完整表单数据 — Validated in Phase 03: Data Flow Engine (yida_service.py batchGet integration)
+- [x] 中间件可将宜搭表单字段映射为金蝶采购订单格式（含billentry数组） — Validated in Phase 03: Data Flow Engine (transform.py with HEADER_MAP/ENTRY_MAP)
+- [x] 中间件可调用金蝶采购订单新增接口完成数据提交 — Validated in Phase 03: Data Flow Engine (kingdee_service.py with 401 retry)
+
 ### Active
 
-- [ ] 宜搭可通过HTTP连接器触发中间件，传递formUuid和formInstanceIdList
-- [ ] 中间件可调用宜搭OpenAPI查询完整表单数据
-- [ ] 中间件可将宜搭表单字段映射为金蝶采购订单格式（含billentry数组）
-- [ ] 中间件可调用金蝶采购订单新增接口完成数据提交
 - [ ] 可部署至云服务器并通过宜搭连接器真实联调
 
 ### Out of Scope
