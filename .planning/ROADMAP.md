@@ -28,12 +28,11 @@ Decimal phases appear between their surrounding integers in numeric order.
   2. Environment variables from .env are loaded and accessible via a config module (API Key, AppKey/Secret, Host URLs)
   3. Application logs a structured JSON entry for each HTTP request with method, path, status code, and duration
   4. Project directory structure matches the layered architecture (routers/, services/, auth/, models/, utils/)
-**Plans**: TBD
+**Plans**: 2 plans
 
 Plans:
-- [ ] 01-01: TBD
-- [ ] 01-02: TBD
-- [ ] 01-03: TBD
+- [ ] 01-01-PLAN.md -- FastAPI skeleton, config module, and structured JSON logging
+- [ ] 01-02-PLAN.md -- Test suite for health endpoint, config validation, and logging middleware
 
 ### Phase 2: Authentication Layer
 **Goal**: All three authentication channels work -- Kingdee token auto-refresh, DingTalk token acquisition, and API Key inbound validation
@@ -92,7 +91,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Project Foundation | 0/3 | Not started | - |
+| 1. Project Foundation | 0/2 | Planning complete | - |
 | 2. Authentication Layer | 0/3 | Not started | - |
 | 3. Data Flow Engine | 0/4 | Not started | - |
 | 4. Deployment & Verification | 0/3 | Not started | - |
