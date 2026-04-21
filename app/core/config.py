@@ -1,0 +1,38 @@
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Application configuration loaded from environment variables.
+
+    Required fields (no default) will cause ValidationError at startup
+    if missing from both environment and .env file (fail-fast per D-06).
+    """
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+    )
+
+    # --- Authentication ---
+    # API Key for YiDa inbound requests (Header: X-API-Key)
+    API_KEY: str
+
+    # --- Kingdee K3 Cloud ---
+    KINGDEE_HOST: str
+    KINGDEE_APP_ID: str
+    KINGDEE_APP_SECRET: str
+
+    # --- DingTalk / YiDa ---
+    DINGTALK_APP_KEY: str
+    DINGTALK_APP_SECRET: str
+    DINGTALK_HOST: str = "https://oapi.dingtalk.com"
+    YIDA_HOST: str = "https://api.dingtalk.com"
+
+    # --- Server ---
+    LOG_LEVEL: str = "INFO"
+    SERVER_PORT: int = 8000
+
+
+# Module-level singleton -- fails at import time if required vars are missing
+settings = Settings()
