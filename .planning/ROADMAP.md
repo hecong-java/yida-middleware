@@ -47,8 +47,8 @@ Plans:
 **Plans**: 2 plans
 
 Plans:
-- [ ] 02-01-PLAN.md -- API Key inbound auth with FastAPI Depends, /api/ route protection, tests
-- [ ] 02-02-PLAN.md -- Kingdee/DingTalk token managers with lazy-load, passive refresh, asyncio.Lock, tests
+- [x] 02-01-PLAN.md -- API Key inbound auth with FastAPI Depends, /api/ route protection, tests
+- [x] 02-02-PLAN.md -- Kingdee/DingTalk token managers with lazy-load, passive refresh, asyncio.Lock, tests
 
 ### Phase 3: Data Flow Engine
 **Goal**: The complete end-to-end pipeline works -- receive YiDa trigger, query form data, transform to Kingdee format, submit purchase order, return result
