@@ -1,0 +1,80 @@
+"""YiDa batchGet form data retrieval service.
+
+Calls DingTalk old-domain API (oapi.dingtalk.com) with access_token as query parameter.
+"""
+
+import httpx
+import structlog
+
+from app.auth.dingtalk import dingtalk_token_manager
+from app.core.config import settings
+
+logger = structlog.get_logger("app.services.yida")
+
+YIDA_BATCH_GET_URL = f"{settings.DINGTALK_HOST}/topapi/yida/instance/ids/get"
+
+
+async def fetch_form_instances(
+    appType: str,
+    formUuid: str,
+    formInstanceIdList: list[str],
+    systemToken: str,
+    userId: str,
+) -> list[dict]:
+    """Fetch form instance data from YiDa via DingTalk batchGet API.
+
+    Args:
+        appType: YiDa application type code.
+        formUuid: YiDa form unique identifier.
+        formInstanceIdList: List of form instance IDs to query.
+        systemToken: YiDa application system token.
+        userId: Operator user ID for YiDa API.
+
+    Returns:
+        List of form instance dicts, each containing formData.
+
+    Raises:
+        ValueError: If YiDa API returns a non-zero errcode.
+        httpx.HTTPStatusError: If the HTTP request fails.
+    """
+    token = await dingtalk_token_manager.get_token()
+
+    params = {"access_token": token}
+    body = {
+        "appType": appType,
+        "formUuid": formUuid,
+        "formInstanceIdList": formInstanceIdList,
+        "systemToken": systemToken,
+        "userId": userId,
+    }
+
+    logger.info(
+        "yida_batchget_request",
+        formUuid=formUuid,
+        instanceCount=len(formInstanceIdList),
+    )
+
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        response = await client.post(YIDA_BATCH_GET_URL, params=params, json=body)
+        response.raise_for_status()
+        data = response.json()
+
+    errcode = data.get("errcode", -1)
+    errmsg = data.get("errmsg", "unknown error")
+
+    if errcode != 0:
+        logger.error(
+            "yida_batchget_error",
+            errcode=errcode,
+            errmsg=errmsg,
+            formUuid=formUuid,
+        )
+        raise ValueError(f"YiDa API error: errcode={errcode}, errmsg={errmsg}")
+
+    result = data.get("result", [])
+    logger.info(
+        "yida_batchget_success",
+        formUuid=formUuid,
+        resultCount=len(result),
+    )
+    return result
