@@ -1,0 +1,21 @@
+[project]
+name = "yida-kingdee-middleware"
+version = "0.1.0"
+description = "Middleware service bridging DingTalk YiDa and Kingdee K3 Cloud"
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn>=0.34",
+    "pydantic>=2.10",
+    "pydantic-settings>=2.10",
+    "httpx>=0.28",
+    "structlog>=25.0",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.26",
+    "httpx",
+]
