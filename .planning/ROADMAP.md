@@ -31,8 +31,8 @@ Decimal phases appear between their surrounding integers in numeric order.
 **Plans**: 2 plans
 
 Plans:
-- [ ] 01-01-PLAN.md -- FastAPI skeleton, config module, and structured JSON logging
-- [ ] 01-02-PLAN.md -- Test suite for health endpoint, config validation, and logging middleware
+- [x] 01-01-PLAN.md -- FastAPI skeleton, config module, and structured JSON logging
+- [x] 01-02-PLAN.md -- Test suite for health endpoint, config validation, and logging middleware
 
 ### Phase 2: Authentication Layer
 **Goal**: All three authentication channels work -- Kingdee token auto-refresh, DingTalk token acquisition, and API Key inbound validation
