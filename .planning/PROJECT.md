@@ -14,7 +14,7 @@
 
 ### Validated
 
-(None yet — ship to validate)
+- [x] 完整的请求/响应日志记录 — Validated in Phase 01: Project Foundation (structured JSON logging middleware)
 
 ### Active
 
@@ -24,7 +24,6 @@
 - [ ] 中间件可调用金蝶采购订单新增接口完成数据提交
 - [ ] 金蝶Token自动获取、缓存与刷新（有效期2小时，提前10分钟刷新）
 - [ ] 宜搭侧API Key简单鉴权
-- [ ] 完整的请求/响应日志记录
 - [ ] 可部署至云服务器并通过宜搭连接器真实联调
 
 ### Out of Scope
@@ -83,4 +82,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-04-20 after initialization*
+*Last updated: 2026-04-21 after Phase 01 completion*
