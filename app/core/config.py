@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     KINGDEE_HOST: str
     KINGDEE_APP_ID: str
     KINGDEE_APP_SECRET: str
+    KINGDEE_IDENTITY: str
 
     # --- DingTalk / YiDa ---
     DINGTALK_APP_KEY: str

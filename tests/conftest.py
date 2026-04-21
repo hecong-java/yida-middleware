@@ -22,6 +22,7 @@ REQUIRED_ENV = {
     "KINGDEE_APP_SECRET": "test_kingdee_app_secret",
     "DINGTALK_APP_KEY": "test_dingtalk_app_key",
     "DINGTALK_APP_SECRET": "test_dingtalk_app_secret",
+    "KINGDEE_IDENTITY": "test_kingdee_identity",
 }
 
 # Preserve originals so we can restore them after the test session.
