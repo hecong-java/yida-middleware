@@ -24,10 +24,10 @@ Decimal phases appear between their surrounding integers in numeric order.
 **Depends on**: Nothing (first phase)
 **Requirements**: SETUP-01, SETUP-02, SETUP-03
 **Success Criteria** (what must be TRUE):
-  1. FastAPI application starts on a local port and returns a health-check response
-  2. Environment variables from .env are loaded and accessible via a config module (API Key, AppKey/Secret, Host URLs)
-  3. Application logs a structured JSON entry for each HTTP request with method, path, status code, and duration
-  4. Project directory structure matches the layered architecture (routers/, services/, auth/, models/, utils/)
+ 1. FastAPI application starts on a local port and returns a health-check response
+ 2. Environment variables from .env are loaded and accessible via a config module (API Key, AppKey/Secret, Host URLs)
+ 3. Application logs a structured JSON entry for each HTTP request with method, path, status code, and duration
+ 4. Project directory structure matches the layered architecture (routers/, services/, auth/, models/, utils/)
 **Plans**: 2 plans
 
 Plans:
@@ -39,11 +39,11 @@ Plans:
 **Depends on**: Phase 1
 **Requirements**: AUTH-01, AUTH-02, AUTH-03, AUTH-04, AUTH-05
 **Success Criteria** (what must be TRUE):
-  1. Kingdee access_token is automatically obtained via app_id/app_secret and cached in memory for its 2-hour validity
-  2. Token refreshes proactively 10 minutes before expiry and retries automatically on 401 responses
-  3. DingTalk access_token is obtained and usable for YiDa OpenAPI calls
-  4. Inbound requests without a valid X-API-Key header are rejected with 401 status
-  5. Concurrent token refresh requests are protected by a lock to prevent race conditions
+ 1. Kingdee access_token is automatically obtained via app_id/app_secret and cached in memory for its 2-hour validity
+ 2. Token refreshes proactively 10 minutes before expiry and retries automatically on 401 responses
+ 3. DingTalk access_token is obtained and usable for YiDa OpenAPI calls
+ 4. Inbound requests without a valid X-API-Key header are rejected with 401 status
+ 5. Concurrent token refresh requests are protected by a lock to prevent race conditions
 **Plans**: 2 plans
 
 Plans:
@@ -55,27 +55,24 @@ Plans:
 **Depends on**: Phase 2
 **Requirements**: DATA-01, DATA-02, XFORM-01, XFORM-02, XFORM-03, KING-01, KING-02, KING-03, API-01, API-02, API-03
 **Success Criteria** (what must be TRUE):
-  1. POST /api/purchase-order/sync accepts formUuid and formInstanceIdList, validates them via Pydantic, and returns clear 422 errors for invalid input
-  2. Middleware calls YiDa batchGet API and extracts business fields (supplier code, material code, quantity) from returned form instances
-  3. YiDa fields are mapped to Kingdee purchase order format with a correctly assembled billentry array containing multiple line items
-  4. Middleware calls Kingdee purchase order creation API with proper headers (accesstoken, X-KDApi-AppID, x-acgw-identity) and parses the success/failure response
-  5. The endpoint returns a JSON response with success/error/data fields reflecting the full sync result
-**Plans**: TBD
+ 1. POST /api/purchase-order/sync accepts formUuid and formInstanceIdList, validates them via Pydantic, and returns clear 422 errors for invalid input
+ 2. Middleware calls YiDa batchGet API and extracts business fields (supplier code, material code, quantity) from returned form instances
+ 3. YiDa fields are mapped to Kingdee purchase order format with a correctly assembled billentry array containing multiple line items
+ 4. Middleware calls Kingdee purchase order creation API with proper headers (accesstoken, X-KDApi-AppID, x-acgw-identity) and parses the success/failure response
+ 5. The endpoint returns a JSON response with success/error/data fields reflecting the full sync result
+**Plans**: 1 plan
 
 Plans:
-- [ ] 03-01: TBD
-- [ ] 03-02: TBD
-- [ ] 03-03: TBD
-- [ ] 03-04: TBD
+- [ ] 03-01-PLAN.md -- Pydantic schemas, service modules (yida/transform/kingdee), sync endpoint wiring, integration tests
 
 ### Phase 4: Deployment & Verification
 **Goal**: The middleware is deployed on a cloud server, accessible via HTTPS, and verified through a live YiDa connector integration test
 **Depends on**: Phase 3
 **Requirements**: DEPL-01, DEPL-02, DEPL-03
 **Success Criteria** (what must be TRUE):
-  1. Application runs as a Systemd service managed by Uvicorn and auto-restarts on failure
-  2. Nginx reverse proxy terminates HTTPS and forwards requests to the Uvicorn backend
-  3. YiDa HTTP connector successfully triggers the middleware end-to-end and receives a sync result response
+ 1. Application runs as a Systemd service managed by Uvicorn and auto-restarts on failure
+ 2. Nginx reverse proxy terminates HTTPS and forwards requests to the Uvicorn backend
+ 3. YiDa HTTP connector successfully triggers the middleware end-to-end and receives a sync result response
 **Plans**: TBD
 
 Plans:
@@ -86,11 +83,11 @@ Plans:
 ## Progress
 
 **Execution Order:**
-Phases execute in numeric order: 1 → 2 → 3 → 4
+Phases execute in numeric order: 1 -> 2 -> 3 -> 4
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Project Foundation | 0/2 | Planning complete | - |
 | 2. Authentication Layer | 0/2 | Planning complete | - |
-| 3. Data Flow Engine | 0/4 | Not started | - |
+| 3. Data Flow Engine | 0/1 | Planning complete | - |
 | 4. Deployment & Verification | 0/3 | Not started | - |
