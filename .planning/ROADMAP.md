@@ -63,7 +63,7 @@ Plans:
 **Plans**: 1 plan
 
 Plans:
-- [ ] 03-01-PLAN.md -- Pydantic schemas, service modules (yida/transform/kingdee), sync endpoint wiring, integration tests
+- [x] 03-01-PLAN.md -- Pydantic schemas, service modules (yida/transform/kingdee), sync endpoint wiring, integration tests
 
 ### Phase 4: Deployment & Verification
 **Goal**: The middleware is deployed on a cloud server, accessible via HTTPS, and verified through a live YiDa connector integration test
