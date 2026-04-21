@@ -66,19 +66,18 @@ Plans:
 - [x] 03-01-PLAN.md -- Pydantic schemas, service modules (yida/transform/kingdee), sync endpoint wiring, integration tests
 
 ### Phase 4: Deployment & Verification
-**Goal**: The middleware is deployed on a cloud server, accessible via HTTPS, and verified through a live YiDa connector integration test
+**Goal**: The middleware is deployed on a cloud server, accessible via HTTP (Nginx reverse proxy), and verified through a live YiDa connector integration test
 **Depends on**: Phase 3
 **Requirements**: DEPL-01, DEPL-02, DEPL-03
 **Success Criteria** (what must be TRUE):
  1. Application runs as a Systemd service managed by Uvicorn and auto-restarts on failure
- 2. Nginx reverse proxy terminates HTTPS and forwards requests to the Uvicorn backend
+ 2. Nginx reverse proxy forwards HTTP requests to the Uvicorn backend on 127.0.0.1:8000
  3. YiDa HTTP connector successfully triggers the middleware end-to-end and receives a sync result response
-**Plans**: TBD
+**Plans**: 2 plans
 
 Plans:
-- [ ] 04-01: TBD
-- [ ] 04-02: TBD
-- [ ] 04-03: TBD
+- [ ] 04-01-PLAN.md -- Systemd service unit, logrotate, dual-write logging, server setup script
+- [ ] 04-02-PLAN.md -- Nginx reverse proxy, YiDa connector guide, end-to-end verification
 
 ## Progress
 
@@ -90,4 +89,4 @@ Phases execute in numeric order: 1 -> 2 -> 3 -> 4
 | 1. Project Foundation | 0/2 | Planning complete | - |
 | 2. Authentication Layer | 0/2 | Planning complete | - |
 | 3. Data Flow Engine | 0/1 | Planning complete | - |
-| 4. Deployment & Verification | 0/3 | Not started | - |
+| 4. Deployment & Verification | 0/2 | Planning complete | - |
