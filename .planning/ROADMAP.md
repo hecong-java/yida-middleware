@@ -76,8 +76,8 @@ Plans:
 **Plans**: 2 plans
 
 Plans:
-- [ ] 04-01-PLAN.md -- Systemd service unit, logrotate, dual-write logging, server setup script
-- [ ] 04-02-PLAN.md -- Nginx reverse proxy, YiDa connector guide, end-to-end verification
+- [x] 04-01-PLAN.md -- Systemd service unit, logrotate, dual-write logging, server setup script
+- [x] 04-02-PLAN.md -- Nginx reverse proxy, YiDa connector guide, end-to-end verification
 
 ## Progress
 

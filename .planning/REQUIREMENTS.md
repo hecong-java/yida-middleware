@@ -48,7 +48,7 @@ Requirements for initial release (Phase 1 Demo). Each maps to roadmap phases.
 
 - [ ] **DEPL-01**: Uvicorn ASGI服务配置
 - [ ] **DEPL-02**: Systemd服务单元文件配置
-- [ ] **DEPL-03**: Nginx反向代理配置（HTTPS终结）
+- [x] **DEPL-03**: Nginx反向代理配置（HTTPS终结）
 
 ## v2 Requirements
 
@@ -109,7 +109,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | API-03 | Phase 3: Data Flow Engine | Pending |
 | DEPL-01 | Phase 4: Deployment & Verification | Pending |
 | DEPL-02 | Phase 4: Deployment & Verification | Pending |
-| DEPL-03 | Phase 4: Deployment & Verification | Pending |
+| DEPL-03 | Phase 4: Deployment & Verification | Complete |
 
 **Coverage:**
 - v1 requirements: 22 total
