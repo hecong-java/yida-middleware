@@ -2,24 +2,13 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ConfigProvider } from 'antd';
 import AuthLayout from './components/AuthLayout';
 
-// Auth guard component for protected routes
-function RequireAuth({ children }: { children: React.ReactNode }) {
-  const token = localStorage.getItem('admin_token');
-  if (!token) {
-    return <Navigate to="/admin/login" replace />;
-  }
-  return <>{children}</>;
-}
+// Task 1 page components
+import LoginPage from './pages/Login';
+import ChangePasswordPage from './pages/ChangePassword';
+import DashboardPage from './pages/Dashboard';
+import SchemesListPage from './pages/Schemes/List';
 
-// Placeholder page components -- replaced by Plan 07 full implementations
-function DashboardPlaceholder() {
-  return <div>Dashboard placeholder</div>;
-}
-
-function SchemesListPlaceholder() {
-  return <div>Schemes List placeholder</div>;
-}
-
+// Placeholder page components -- replaced by Plan 07 Task 2
 function SchemeCreatePlaceholder() {
   return <div>Scheme Create placeholder</div>;
 }
@@ -40,12 +29,13 @@ function AlertsPlaceholder() {
   return <div>Alerts placeholder</div>;
 }
 
-function ChangePasswordPlaceholder() {
-  return <div>Change password placeholder</div>;
-}
-
-function LoginPagePlaceholder() {
-  return <div>Login page placeholder</div>;
+// Auth guard component for protected routes
+function RequireAuth({ children }: { children: React.ReactNode }) {
+  const token = localStorage.getItem('admin_token');
+  if (!token) {
+    return <Navigate to="/admin/login" replace />;
+  }
+  return <>{children}</>;
 }
 
 function App() {
@@ -54,7 +44,7 @@ function App() {
       <BrowserRouter basename="/admin">
         <Routes>
           {/* Public route */}
-          <Route path="/login" element={<LoginPagePlaceholder />} />
+          <Route path="/login" element={<LoginPage />} />
 
           {/* Protected routes wrapped in AuthLayout */}
           <Route
@@ -65,9 +55,9 @@ function App() {
               </RequireAuth>
             }
           >
-            <Route index element={<DashboardPlaceholder />} />
-            <Route path="change-password" element={<ChangePasswordPlaceholder />} />
-            <Route path="schemes" element={<SchemesListPlaceholder />} />
+            <Route index element={<DashboardPage />} />
+            <Route path="change-password" element={<ChangePasswordPage />} />
+            <Route path="schemes" element={<SchemesListPage />} />
             <Route path="schemes/create" element={<SchemeCreatePlaceholder />} />
             <Route path="schemes/:id/edit" element={<SchemeEditPlaceholder />} />
             <Route path="schemes/:id/mappings" element={<MappingsPlaceholder />} />
