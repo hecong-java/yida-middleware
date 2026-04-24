@@ -24,8 +24,8 @@ interface MappingField {
 interface MappingData {
   subform_component_id?: string;
   entry_id_yida_field?: string;
-  header_mappings?: MappingField[];
-  entry_mappings?: MappingField[];
+  header_mapping?: MappingField[];
+  entry_mapping?: MappingField[];
 }
 
 export default function MappingsPage() {
@@ -47,8 +47,8 @@ export default function MappingsPage() {
       form.setFieldsValue({
         subform_component_id: data.subform_component_id || '',
         entry_id_yida_field: data.entry_id_yida_field || '',
-        header_mappings: data.header_mappings || [],
-        entry_mappings: data.entry_mappings || [],
+        header_mapping: data.header_mapping || [],
+        entry_mapping: data.entry_mapping || [],
       });
     } catch {
       message.error('操作失败，请稍后重试');
@@ -109,7 +109,7 @@ export default function MappingsPage() {
 
           {/* Header Mapping */}
           <Divider orientation="horizontal">主表字段映射</Divider>
-          <Form.List name="header_mappings">
+          <Form.List name="header_mapping">
             {(fields, { add, remove }) => (
               <>
                 {fields.length === 0 ? (
@@ -144,7 +144,7 @@ export default function MappingsPage() {
 
           {/* Entry Mapping */}
           <Divider orientation="horizontal">明细行字段映射</Divider>
-          <Form.List name="entry_mappings">
+          <Form.List name="entry_mapping">
             {(fields, { add, remove }) => (
               <>
                 {fields.length === 0 ? (

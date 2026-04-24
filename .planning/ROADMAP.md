@@ -99,10 +99,10 @@ Phases execute in numeric order: 1 -> 2 -> 3 -> 4
 **Plans:** 7 plans
 
 Plans:
-- [ ] 05-01-PLAN.md -- Database layer: SQLAlchemy async engine, 5 ORM models, Alembic migrations, seed default admin
-- [ ] 05-02-PLAN.md -- Admin API: JWT auth, scheme CRUD, field mapping, sync logs, dashboard, alert config (3 tasks)
-- [ ] 05-03-PLAN.md -- Backend services: DingTalk webhook alert service with aggregation, idempotency service with 24h TTL
-- [ ] 05-04-PLAN.md -- Sync pipeline integration: refactor transform.py for dynamic mappings, modify sync endpoint to load scheme from DB
-- [ ] 05-05-PLAN.md -- Frontend infrastructure: Vite+React project, Ant Design, API client, routing, ProLayout shell
+- [x] 05-01-PLAN.md -- Database layer: SQLAlchemy async engine, 5 ORM models, Alembic migrations, seed default admin
+- [x] 05-02-PLAN.md -- Admin API: JWT auth, scheme CRUD, field mapping, sync logs, dashboard, alert config (3 tasks)
+- [x] 05-03-PLAN.md -- Backend services: DingTalk webhook alert service with aggregation, idempotency service with 24h TTL
+- [x] 05-04-PLAN.md -- Sync pipeline integration: refactor transform.py for dynamic mappings, modify sync endpoint to load scheme from DB
+- [x] 05-05-PLAN.md -- Frontend infrastructure: Vite+React project, Ant Design, API client, routing, ProLayout shell
 - [ ] 05-06-PLAN.md -- Integration: FastAPI StaticFiles mount, SPA catch-all routing, end-to-end verification
-- [ ] 05-07-PLAN.md -- Frontend pages: Login, Dashboard, Schemes CRUD, Mappings, Logs, Alerts components
+- [x] 05-07-PLAN.md -- Frontend pages: Login, Dashboard, Schemes CRUD, Mappings, Logs, Alerts components

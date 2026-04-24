@@ -45,6 +45,10 @@ app.include_router(admin_router)
 # Existing YiDa-Kingdee sync API routes
 app.include_router(api.router)
 
+# Webhook route for Kingdee callbacks (if webhook auth module exists)
+if hasattr(api, 'webhook_router'):
+    app.include_router(api.webhook_router)
+
 
 # --- Static files for React admin SPA (MUST be last) ---
 
