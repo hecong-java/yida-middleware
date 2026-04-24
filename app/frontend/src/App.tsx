@@ -2,32 +2,15 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ConfigProvider } from 'antd';
 import AuthLayout from './components/AuthLayout';
 
-// Task 1 page components
+// Page components
 import LoginPage from './pages/Login';
 import ChangePasswordPage from './pages/ChangePassword';
 import DashboardPage from './pages/Dashboard';
 import SchemesListPage from './pages/Schemes/List';
-
-// Placeholder page components -- replaced by Plan 07 Task 2
-function SchemeCreatePlaceholder() {
-  return <div>Scheme Create placeholder</div>;
-}
-
-function SchemeEditPlaceholder() {
-  return <div>Scheme Edit placeholder</div>;
-}
-
-function MappingsPlaceholder() {
-  return <div>Mappings placeholder</div>;
-}
-
-function LogsPlaceholder() {
-  return <div>Logs placeholder</div>;
-}
-
-function AlertsPlaceholder() {
-  return <div>Alerts placeholder</div>;
-}
+import SchemeCreatePage from './pages/Schemes/Create';
+import MappingsPage from './pages/Schemes/Mappings';
+import LogsPage from './pages/Logs';
+import AlertsPage from './pages/Alerts';
 
 // Auth guard component for protected routes
 function RequireAuth({ children }: { children: React.ReactNode }) {
@@ -58,11 +41,11 @@ function App() {
             <Route index element={<DashboardPage />} />
             <Route path="change-password" element={<ChangePasswordPage />} />
             <Route path="schemes" element={<SchemesListPage />} />
-            <Route path="schemes/create" element={<SchemeCreatePlaceholder />} />
-            <Route path="schemes/:id/edit" element={<SchemeEditPlaceholder />} />
-            <Route path="schemes/:id/mappings" element={<MappingsPlaceholder />} />
-            <Route path="logs" element={<LogsPlaceholder />} />
-            <Route path="settings/alerts" element={<AlertsPlaceholder />} />
+            <Route path="schemes/create" element={<SchemeCreatePage />} />
+            <Route path="schemes/:id/edit" element={<SchemeCreatePage />} />
+            <Route path="schemes/:id/mappings" element={<MappingsPage />} />
+            <Route path="logs" element={<LogsPage />} />
+            <Route path="settings/alerts" element={<AlertsPage />} />
           </Route>
 
           {/* Catch-all redirect */}
