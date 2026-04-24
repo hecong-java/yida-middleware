@@ -1,122 +1,86 @@
-import { useState } from 'react'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import heroImg from './assets/hero.png'
-import './App.css'
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { ConfigProvider } from 'antd';
+import AuthLayout from './components/AuthLayout';
 
-function App() {
-  const [count, setCount] = useState(0)
-
-  return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+// Auth guard component for protected routes
+function RequireAuth({ children }: { children: React.ReactNode }) {
+  const token = localStorage.getItem('admin_token');
+  if (!token) {
+    return <Navigate to="/admin/login" replace />;
+  }
+  return <>{children}</>;
 }
 
-export default App
+// Placeholder page components -- replaced by Plan 07 full implementations
+function DashboardPlaceholder() {
+  return <div>Dashboard placeholder</div>;
+}
+
+function SchemesListPlaceholder() {
+  return <div>Schemes List placeholder</div>;
+}
+
+function SchemeCreatePlaceholder() {
+  return <div>Scheme Create placeholder</div>;
+}
+
+function SchemeEditPlaceholder() {
+  return <div>Scheme Edit placeholder</div>;
+}
+
+function MappingsPlaceholder() {
+  return <div>Mappings placeholder</div>;
+}
+
+function LogsPlaceholder() {
+  return <div>Logs placeholder</div>;
+}
+
+function AlertsPlaceholder() {
+  return <div>Alerts placeholder</div>;
+}
+
+function ChangePasswordPlaceholder() {
+  return <div>Change password placeholder</div>;
+}
+
+function LoginPagePlaceholder() {
+  return <div>Login page placeholder</div>;
+}
+
+function App() {
+  return (
+    <ConfigProvider>
+      <BrowserRouter basename="/admin">
+        <Routes>
+          {/* Public route */}
+          <Route path="/login" element={<LoginPagePlaceholder />} />
+
+          {/* Protected routes wrapped in AuthLayout */}
+          <Route
+            path="/"
+            element={
+              <RequireAuth>
+                <AuthLayout />
+              </RequireAuth>
+            }
+          >
+            <Route index element={<DashboardPlaceholder />} />
+            <Route path="change-password" element={<ChangePasswordPlaceholder />} />
+            <Route path="schemes" element={<SchemesListPlaceholder />} />
+            <Route path="schemes/create" element={<SchemeCreatePlaceholder />} />
+            <Route path="schemes/:id/edit" element={<SchemeEditPlaceholder />} />
+            <Route path="schemes/:id/mappings" element={<MappingsPlaceholder />} />
+            <Route path="logs" element={<LogsPlaceholder />} />
+            <Route path="settings/alerts" element={<AlertsPlaceholder />} />
+          </Route>
+
+          {/* Catch-all redirect */}
+          <Route path="*" element={<Navigate to="/admin/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </ConfigProvider>
+  );
+}
+
+export default App;
