@@ -45,8 +45,22 @@ _ENTRY_ORG_FIELDS: list[str] = [
     "owner_number",
 ]
 
+# Default subform component ID and entry ID field for backward compatibility.
+SUBFORM_COMPONENT_ID: str = ""
+ENTRY_ID_YIDA_FIELD: str = ""
 
-def build_kingdee_payload(instances: list[dict]) -> dict:
+
+def build_kingdee_payload(
+    instances: list[dict],
+    header_mapping: dict[str, str] | None = None,
+    entry_mapping: dict[str, str] | None = None,
+    constant_fields: dict | None = None,
+    entry_constant_fields: dict | None = None,
+    entry_org_fields: list[str] | None = None,
+    subform_component_id: str | None = None,
+    entry_id_yida_field: str | None = None,
+    org_number: str | None = None,
+) -> dict:
     """Build the Kingdee purchase order payload from YiDa form instances.
 
     Per D-03: single group -- all instances form one purchase order.
@@ -55,6 +69,14 @@ def build_kingdee_payload(instances: list[dict]) -> dict:
 
     Args:
         instances: List of form instance dicts, each with a formData key.
+        header_mapping: Kingdee field -> YiDa component ID for header fields.
+        entry_mapping: Kingdee field -> YiDa component ID for entry fields.
+        constant_fields: Constant fields injected into every header.
+        entry_constant_fields: Constant fields injected into every entry.
+        entry_org_fields: Entry fields that copy the header org_number value.
+        subform_component_id: YiDa subform component ID (unused in forward sync).
+        entry_id_yida_field: YiDa field for entry ID (unused in forward sync).
+        org_number: Organization number override (replaces header-derived value).
 
     Returns:
         Full Kingdee payload dict with ``{"data": [{...}]}`` structure.
@@ -65,32 +87,50 @@ def build_kingdee_payload(instances: list[dict]) -> dict:
     if not instances:
         raise ValueError("No form instances provided")
 
+    # Resolve parameters to module-level constants as defaults.
+    _header_map = header_mapping if header_mapping is not None else YIDA_TO_KINGDEE_HEADER_MAP
+    _entry_map = entry_mapping if entry_mapping is not None else YIDA_TO_KINGDEE_ENTRY_MAP
+    _constants = constant_fields if constant_fields is not None else _CONSTANT_FIELDS
+    _entry_constants = entry_constant_fields if entry_constant_fields is not None else {}
+    _entry_orgs = entry_org_fields if entry_org_fields is not None else _ENTRY_ORG_FIELDS
+    _subform_id = subform_component_id if subform_component_id is not None else SUBFORM_COMPONENT_ID
+    _entry_id_field = entry_id_yida_field if entry_id_yida_field is not None else ENTRY_ID_YIDA_FIELD
+    _org_number = org_number if org_number is not None else "hnnl8888"
+
     # Per D-09: validate required fields exist and are non-empty in every instance.
-    _validate_required_fields(instances)
+    _validate_required_fields(
+        instances,
+        header_mapping=_header_map,
+        entry_mapping=_entry_map,
+        subform_component_id=_subform_id,
+    )
 
     # Extract header from first instance (per D-04).
     first_form_data = instances[0].get("formData", {})
     header = {}
-    for kingdee_field, yida_component_id in YIDA_TO_KINGDEE_HEADER_MAP.items():
+    for kingdee_field, yida_component_id in _header_map.items():
         header[kingdee_field] = first_form_data.get(yida_component_id, "")
 
     # Add constant fields.
-    header.update(_CONSTANT_FIELDS)
+    header.update(_constants)
 
     # Build billentry list: one entry per instance.
     billentry: list[dict] = []
-    org_number_value = header.get("org_number", "")
+    org_number_value = _org_number
 
     for instance in instances:
         form_data = instance.get("formData", {})
         entry: dict = {}
 
         # Map entry fields from YiDa.
-        for kingdee_field, yida_component_id in YIDA_TO_KINGDEE_ENTRY_MAP.items():
+        for kingdee_field, yida_component_id in _entry_map.items():
             entry[kingdee_field] = form_data.get(yida_component_id, "")
 
-        # Set entry org fields from header org_number.
-        for org_field in _ENTRY_ORG_FIELDS:
+        # Add entry-level constant fields.
+        entry.update(_entry_constants)
+
+        # Set entry org fields from org_number.
+        for org_field in _entry_orgs:
             entry[org_field] = org_number_value
 
         billentry.append(entry)
@@ -99,27 +139,35 @@ def build_kingdee_payload(instances: list[dict]) -> dict:
 
     logger.info(
         "kingdee_payload_built",
-        headerFields=list(YIDA_TO_KINGDEE_HEADER_MAP.keys()),
+        headerFields=list(_header_map.keys()),
         entryCount=len(billentry),
     )
 
     return {"data": [header]}
 
 
-def _validate_required_fields(instances: list[dict]) -> None:
+def _validate_required_fields(
+    instances: list[dict],
+    header_mapping: dict[str, str] | None = None,
+    entry_mapping: dict[str, str] | None = None,
+    subform_component_id: str | None = None,
+) -> None:
     """Validate that all mapped fields exist and are non-empty in every instance.
 
     Per D-09: raises ValueError listing which fields are missing from which instance.
 
     Args:
         instances: List of form instance dicts.
+        header_mapping: Kingdee field -> YiDa component ID for header fields.
+        entry_mapping: Kingdee field -> YiDa component ID for entry fields.
+        subform_component_id: YiDa subform component ID (unused in validation).
 
     Raises:
         ValueError: With details of missing fields per instance.
     """
-    all_required_ids = set(YIDA_TO_KINGDEE_HEADER_MAP.values()) | set(
-        YIDA_TO_KINGDEE_ENTRY_MAP.values()
-    )
+    _header_map = header_mapping if header_mapping is not None else YIDA_TO_KINGDEE_HEADER_MAP
+    _entry_map = entry_mapping if entry_mapping is not None else YIDA_TO_KINGDEE_ENTRY_MAP
+    all_required_ids = set(_header_map.values()) | set(_entry_map.values())
     errors: list[str] = []
 
     for idx, instance in enumerate(instances):
