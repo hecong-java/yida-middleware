@@ -17,9 +17,10 @@ class SyncPurchaseOrderRequest(BaseModel):
     schemeId: Optional[str] = Field(None, description="Scheme ID for DB-driven config. If provided, YiDa params are loaded from DB.")
     appType: Optional[str] = Field(None, description="YiDa application type code (required when schemeId is absent)")
     formUuid: Optional[str] = Field(None, description="YiDa form unique identifier (required when schemeId is absent)")
-    formInstanceIdList: str = Field(
+    formInstanceIdList: list[str] = Field(
         ...,
-        description="Comma-separated form instance IDs",
+        min_length=1,
+        description="List of form instance IDs to query",
     )
     systemToken: Optional[str] = Field(None, description="YiDa application system token (required when schemeId is absent)")
     userId: Optional[str] = Field(None, description="Operator user ID for YiDa API (required when schemeId is absent)")

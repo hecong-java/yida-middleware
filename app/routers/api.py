@@ -37,8 +37,8 @@ async def sync_purchase_order(
     Pipeline: YiDa batchGet -> field mapping -> Kingdee purchase order API.
     Includes idempotency check, DB logging, and failure alerting.
     """
-    # Parse instance IDs from comma-separated string.
-    instance_ids = [s.strip() for s in request.formInstanceIdList.split(",") if s.strip()]
+    # Instance IDs passed as list from request body.
+    instance_ids = request.formInstanceIdList
 
     # Load scheme config from DB or fall back to request body params.
     scheme = None
