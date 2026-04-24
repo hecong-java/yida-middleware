@@ -1,6 +1,9 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.core.config import settings
 from app.core.logging import RequestLoggingMiddleware, setup_logging
@@ -30,7 +33,41 @@ app = FastAPI(
 # Register middleware (outermost: request logging per D-10)
 app.add_middleware(RequestLoggingMiddleware)
 
-# Register routers
-app.include_router(admin_router)
+
+# --- Register API routes FIRST (order matters!) ---
+
+# Health check
 app.include_router(health.router)
+
+# Admin API routes (before static files to avoid catch-all swallowing them)
+app.include_router(admin_router)
+
+# Existing YiDa-Kingdee sync API routes
 app.include_router(api.router)
+
+
+# --- Static files for React admin SPA (MUST be last) ---
+
+FRONTEND_DIST = Path(__file__).parent / "frontend" / "dist"
+
+if FRONTEND_DIST.is_dir():
+    # Mount static assets (JS, CSS, images)
+    app.mount(
+        "/admin/assets",
+        StaticFiles(directory=str(FRONTEND_DIST / "assets")),
+        name="admin-assets",
+    )
+
+    # Catch-all route for SPA client-side routing
+    @app.get("/admin/{path:path}")
+    async def admin_spa(path: str):
+        """Serve React SPA for all /admin/* routes."""
+        file_path = FRONTEND_DIST / path
+        if file_path.is_file():
+            return FileResponse(file_path)
+        return FileResponse(str(FRONTEND_DIST / "index.html"))
+
+    # Root /admin/ route
+    @app.get("/admin")
+    async def admin_index():
+        return FileResponse(str(FRONTEND_DIST / "index.html"))
