@@ -21,6 +21,27 @@ interface MappingField {
   kingdee_field_name: string;
 }
 
+/** Convert backend dict {kingdee_field: yida_field} to Form.List array [{kingdee_field_name, yida_component_id}] */
+function dictToArray(mapping: Record<string, string> | undefined): MappingField[] {
+  if (!mapping || typeof mapping !== 'object') return [];
+  return Object.entries(mapping).map(([kingdee_field_name, yida_component_id]) => ({
+    kingdee_field_name,
+    yida_component_id,
+  }));
+}
+
+/** Convert Form.List array [{kingdee_field_name, yida_component_id}] to backend dict {kingdee_field: yida_field} */
+function arrayToDict(fields: MappingField[] | undefined): Record<string, string> {
+  if (!fields) return {};
+  const result: Record<string, string> = {};
+  for (const f of fields) {
+    if (f.kingdee_field_name && f.yida_component_id) {
+      result[f.kingdee_field_name] = f.yida_component_id;
+    }
+  }
+  return result;
+}
+
 interface MappingData {
   subform_component_id?: string;
   entry_id_yida_field?: string;
@@ -47,8 +68,8 @@ export default function MappingsPage() {
       form.setFieldsValue({
         subform_component_id: data.subform_component_id || '',
         entry_id_yida_field: data.entry_id_yida_field || '',
-        header_mapping: data.header_mapping || [],
-        entry_mapping: data.entry_mapping || [],
+        header_mapping: dictToArray(data.header_mapping),
+        entry_mapping: dictToArray(data.entry_mapping),
       });
     } catch {
       message.error('操作失败，请稍后重试');
@@ -60,7 +81,12 @@ export default function MappingsPage() {
   const onFinish = async (values: MappingData) => {
     setLoading(true);
     try {
-      await schemesApi.updateMappings(id!, values as Record<string, unknown>);
+      await schemesApi.updateMappings(id!, {
+        subform_component_id: values.subform_component_id || '',
+        entry_id_yida_field: values.entry_id_yida_field || '',
+        header_mapping: arrayToDict(values.header_mapping),
+        entry_mapping: arrayToDict(values.entry_mapping),
+      });
       message.success('保存成功');
     } catch {
       message.error('操作失败，请稍后重试');
