@@ -14,6 +14,9 @@ __pycache__/
 dist/
 build/
 
+# SQLite database
+data/
+
 # Testing
 .pytest_cache/
 

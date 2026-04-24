@@ -30,6 +30,29 @@ class Settings(BaseSettings):
     DINGTALK_HOST: str = "https://oapi.dingtalk.com"
     YIDA_HOST: str = "https://api.dingtalk.com"
 
+    # --- Kingdee (continued) ---
+    KINGDEE_USERNAME: str
+    KINGDEE_ACCOUNT_ID: str
+    KINGDEE_WEBHOOK_SECRET: str = ""
+
+    # --- YiDa (continued) ---
+    YIDA_APP_TYPE: str = ""
+    YIDA_FORM_UUID: str = ""
+    YIDA_SYSTEM_TOKEN: str = ""
+    YIDA_USER_ID: str = ""
+
+    # --- Database ---
+    DATABASE_URL: str = "sqlite+aiosqlite:///./data/middleware.db"
+
+    # --- Admin JWT ---
+    JWT_SECRET: str = "change-me-in-production"
+    JWT_ALGORITHM: str = "HS256"
+    JWT_EXPIRE_MINUTES: int = 480  # 8 hours
+
+    # --- DingTalk Alert Webhook ---
+    DINGTALK_WEBHOOK_URL: str = ""
+    DINGTALK_WEBHOOK_SECRET: str = ""
+
     # --- Server ---
     LOG_LEVEL: str = "INFO"
     SERVER_PORT: int = 8000
