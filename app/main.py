@@ -4,6 +4,7 @@ from fastapi import FastAPI
 
 from app.core.config import settings
 from app.core.logging import RequestLoggingMiddleware, setup_logging
+from app.admin.router import admin_router
 from app.routers import api, health
 
 # Initialize logging before creating app (per D-08, D-10)
@@ -30,5 +31,6 @@ app = FastAPI(
 app.add_middleware(RequestLoggingMiddleware)
 
 # Register routers
+app.include_router(admin_router)
 app.include_router(health.router)
 app.include_router(api.router)
