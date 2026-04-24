@@ -104,5 +104,5 @@ Plans:
 - [x] 05-03-PLAN.md -- Backend services: DingTalk webhook alert service with aggregation, idempotency service with 24h TTL
 - [x] 05-04-PLAN.md -- Sync pipeline integration: refactor transform.py for dynamic mappings, modify sync endpoint to load scheme from DB
 - [x] 05-05-PLAN.md -- Frontend infrastructure: Vite+React project, Ant Design, API client, routing, ProLayout shell
-- [ ] 05-06-PLAN.md -- Integration: FastAPI StaticFiles mount, SPA catch-all routing, end-to-end verification
+- [x] 05-06-PLAN.md -- Integration: FastAPI StaticFiles mount, SPA catch-all routing, end-to-end verification
 - [x] 05-07-PLAN.md -- Frontend pages: Login, Dashboard, Schemes CRUD, Mappings, Logs, Alerts components
