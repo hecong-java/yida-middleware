@@ -90,3 +90,18 @@ Phases execute in numeric order: 1 -> 2 -> 3 -> 4
 | 2. Authentication Layer | 0/2 | Planning complete | - |
 | 3. Data Flow Engine | 0/1 | Planning complete | - |
 | 4. Deployment & Verification | 0/2 | Planning complete | - |
+
+### Phase 5: Admin Management System
+
+**Goal:** Build a complete admin management system with React frontend and database-driven configuration, replacing hardcoded field mappings with a configurable scheme model, adding sync logging, alert notifications, and idempotency support.
+**Requirements**: WEB-01, WEB-02, WEB-03, WEB-04, ADV-04
+**Depends on:** Phase 4
+**Plans:** 6 plans
+
+Plans:
+- [ ] 05-01-PLAN.md -- Database layer: SQLAlchemy async engine, 5 ORM models, Alembic migrations, seed default admin
+- [ ] 05-02-PLAN.md -- Admin API: JWT authentication, scheme CRUD, field mapping, sync logs, dashboard, alert config endpoints
+- [ ] 05-03-PLAN.md -- Backend services: DingTalk webhook alert service with aggregation, idempotency service with 24h TTL
+- [ ] 05-04-PLAN.md -- Sync pipeline integration: refactor transform.py for dynamic mappings, modify sync endpoint to load scheme from DB
+- [ ] 05-05-PLAN.md -- React frontend: Ant Design admin SPA with login, dashboard, schemes, mappings, logs, alerts pages
+- [ ] 05-06-PLAN.md -- Integration: FastAPI StaticFiles mount, SPA catch-all routing, end-to-end verification
