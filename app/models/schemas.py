@@ -1,8 +1,8 @@
 """Pydantic request/response models for the purchase order sync endpoint."""
 
-from typing import Optional
+from typing import Optional, Union
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class SyncPurchaseOrderRequest(BaseModel):
@@ -17,13 +17,20 @@ class SyncPurchaseOrderRequest(BaseModel):
     schemeId: Optional[str] = Field(None, description="Scheme ID for DB-driven config. If provided, YiDa params are loaded from DB.")
     appType: Optional[str] = Field(None, description="YiDa application type code (required when schemeId is absent)")
     formUuid: Optional[str] = Field(None, description="YiDa form unique identifier (required when schemeId is absent)")
-    formInstanceIdList: list[str] = Field(
+    formInstanceIdList: Union[str, list[str]] = Field(
         ...,
-        min_length=1,
-        description="List of form instance IDs to query",
+        description="Form instance ID(s). Accepts a single string or a list.",
     )
     systemToken: Optional[str] = Field(None, description="YiDa application system token (required when schemeId is absent)")
     userId: Optional[str] = Field(None, description="Operator user ID for YiDa API (required when schemeId is absent)")
+
+    @field_validator("formInstanceIdList", mode="before")
+    @classmethod
+    def normalize_instance_ids(cls, v):
+        """Accept string or list, always return list."""
+        if isinstance(v, str):
+            return [v]
+        return v
 
 
 class SyncPurchaseOrderResponse(BaseModel):
