@@ -29,13 +29,18 @@
 
 - [ ] 可部署至云服务器并通过宜搭连接器真实联调
 
+### Validated
+
+- [x] Web管理界面（方案CRUD、字段映射、同步日志、仪表盘、告警配置） — Validated in Phase 05: Demo (React + Ant Design admin SPA)
+- [x] 数据库驱动的方案配置（替代硬编码映射） — Validated in Phase 05: Demo (SQLAlchemy + Alembic)
+- [x] 异常告警机制（钉钉Webhook通知） — Validated in Phase 05: Demo (alert_service with aggregation)
+- [x] 接口配置可视化管理 — Validated in Phase 05: Demo (admin Mappings page)
+- [x] 幂等性支持（24h去重） — Validated in Phase 05: Demo (idempotency service)
+
 ### Out of Scope
 
 - 数据归纳分组（多批次合并） — Demo阶段假设同批次传入，Phase 2扩展
-- Web管理界面 — Phase 2交付
 - 多系统适配器（旺店通、数据中台） — Phase 3交付
-- 异常告警机制 — Phase 2交付
-- 接口配置可视化管理 — Phase 2交付
 - 容器化部署 — Demo阶段使用云服务器直接部署
 
 ## Context
@@ -85,4 +90,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-04-21 after Phase 01 completion*
+*Last updated: 2026-04-24 after Phase 05 completion*
