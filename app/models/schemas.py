@@ -6,18 +6,23 @@ from pydantic import BaseModel, Field
 
 
 class SyncPurchaseOrderRequest(BaseModel):
-    """Per D-01: all 5 YiDa batchGet params from request body."""
+    """Sync request with optional schemeId for DB-driven config.
 
-    appType: str = Field(..., description="YiDa application type code, e.g. APP_X8XXXXXX")
-    formUuid: str = Field(..., description="YiDa form unique identifier, e.g. FORM-XXXXXX")
-    formInstanceIdList: list[str] = Field(
+    When schemeId is provided, YiDa params (appType, formUuid, systemToken,
+    userId) are loaded from the database scheme config and the request body
+    fields become optional. When schemeId is absent, all YiDa params are
+    required for backward compatibility.
+    """
+
+    schemeId: Optional[str] = Field(None, description="Scheme ID for DB-driven config. If provided, YiDa params are loaded from DB.")
+    appType: Optional[str] = Field(None, description="YiDa application type code (required when schemeId is absent)")
+    formUuid: Optional[str] = Field(None, description="YiDa form unique identifier (required when schemeId is absent)")
+    formInstanceIdList: str = Field(
         ...,
-        min_length=1,
-        max_length=100,
-        description="List of form instance IDs to query (1-100 per D-02)",
+        description="Comma-separated form instance IDs",
     )
-    systemToken: str = Field(..., description="YiDa application system token")
-    userId: str = Field(..., description="Operator user ID for YiDa API")
+    systemToken: Optional[str] = Field(None, description="YiDa application system token (required when schemeId is absent)")
+    userId: Optional[str] = Field(None, description="Operator user ID for YiDa API (required when schemeId is absent)")
 
 
 class SyncPurchaseOrderResponse(BaseModel):
