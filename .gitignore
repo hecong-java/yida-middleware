@@ -20,6 +20,9 @@ data/
 # Testing
 .pytest_cache/
 
+# Node.js
+node_modules/
+
 # IDE
 .vscode/
 .idea/
