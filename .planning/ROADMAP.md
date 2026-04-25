@@ -106,3 +106,19 @@ Plans:
 - [x] 05-05-PLAN.md -- Frontend infrastructure: Vite+React project, Ant Design, API client, routing, ProLayout shell
 - [x] 05-06-PLAN.md -- Integration: FastAPI StaticFiles mount, SPA catch-all routing, end-to-end verification
 - [x] 05-07-PLAN.md -- Frontend pages: Login, Dashboard, Schemes CRUD, Mappings, Logs, Alerts components
+
+### Phase 6: 宜搭表单组件定义查询与字段映射增强
+
+**Goal:** 实现宜搭表单组件定义自动获取、类型感知数据转换、多步骤链式执行引擎和可视化映射配置界面，覆盖39项设计决策（D-01到D-39），完成后用户可通过管理后台自动发现宜搭字段、配置多步骤API链式流程、实时预览转换结果。
+**Requirements**: D-01 to D-39 (39 decisions from CONTEXT.md)
+**Depends on:** Phase 5
+**Plans:** 7 plans
+
+Plans:
+- [ ] 06-01-PLAN.md -- Database foundation: SchemeStep + KingdeeFieldCatalog models, Alembic migration with seed data, auto-migrate existing schemes
+- [ ] 06-02-PLAN.md -- Backend services: fetch_form_components() for YiDa API, TYPE_CONVERTERS registry for 22 component types
+- [ ] 06-03-PLAN.md -- Step executor engine: sequential chain execution, ${stepN.field} data passing, retry/timeout, 4 trigger/target combos
+- [ ] 06-04-PLAN.md -- Admin API endpoints: sync-components, steps CRUD, preview-mapping, test-flow, kingdee-fields, dual-path sync endpoint
+- [ ] 06-05-PLAN.md -- Frontend mapping refactor: two-column layout, sync button, type icons, AutoComplete for Kingdee fields
+- [ ] 06-06-PLAN.md -- Frontend step editor: drag-sort chain editor, step config forms, test modal, route + scheme list link
+- [ ] 06-07-PLAN.md -- Integration verification: full backend/frontend build check, backward compatibility validation
