@@ -503,22 +503,22 @@ interface FormComponent {
 | A5 | Step data passing via `${stepN.fieldName}` syntax with simple regex substitution is sufficient | Step Executor | LOW -- no complex expressions needed per D-22 (fixed order, no conditions) |
 | A6 | The existing webhook_service.py can be refactored to work as a step type without breaking existing webhook flow | Webhook Integration | MEDIUM -- need to ensure backward compat during migration |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **YiDa Component Definition API Response Format**
    - What we know: Endpoint is `GET /v1.0/yida/forms/{formUuid}/components`, needs DingTalk access_token
-   - What's unclear: Exact request parameters (query params vs body?), response structure (field names, nesting, pagination), whether subform children are nested or flat
-   - Recommendation: Build a debug endpoint first that returns raw API response. Plan this as Wave 0 task. Test with actual YiDa form UUID from an existing scheme.
+   - What was unclear: Exact request parameters (query params vs body?), response structure (field names, nesting, pagination), whether subform children are nested or flat
+   - **Resolution:** Plan 02 Task 1 implements `fetch_form_components()` with defensive response handling (supports both `errcode`-style and direct-result responses). The function returns raw component list for the caller to inspect. The sync-components endpoint in Plan 04 returns raw results for inspection. Runtime verification will confirm actual format.
 
 2. **Step Chain Editor Frontend Component Choice**
    - What we know: Need drag-sort for step reordering, per-step config forms
-   - What's unclear: Whether to use a linear list with drag handles or a visual flowchart-style editor
-   - Recommendation: Start with Ant Design Steps + @dnd-kit sortable list (simpler, aligns with D-38 "drag-sort"). Visual flowchart can be a future enhancement.
+   - What was unclear: Whether to use a linear list with drag handles or a visual flowchart-style editor
+   - **Resolution:** Plan 06 uses @dnd-kit/sortable with a linear card list with drag handles, aligned with D-38 "drag-sort". Each step is a Card with inline name editing, trigger/target badges, and an expandable config panel. Visual flowchart deferred (in CONTEXT.md deferred list).
 
 3. **Existing Scheme Migration Strategy**
    - What we know: D-36 requires backward compatibility, D-37 requires auto-migration
-   - What's unclear: Whether to migrate on Alembic upgrade (data migration in migration script) or lazily on first access
-   - Recommendation: Alembic data migration is cleaner. Migration script creates one SchemeStep per existing scheme, copying header_mapping/entry_mapping into the step's field_mapping.
+   - What was unclear: Whether to migrate on Alembic upgrade (data migration in migration script) or lazily on first access
+   - **Resolution:** Plan 01 Task 2 uses Alembic data migration. The upgrade function creates one SchemeStep per existing scheme, merging header_mapping + entry_mapping into the step's field_mapping. The sync endpoint (Plan 04 Task 2) has dual-path execution: steps path if scheme_steps exist, legacy path if not.
 
 ## Environment Availability
 
