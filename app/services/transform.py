@@ -14,19 +14,6 @@ from datetime import datetime, timezone
 logger = structlog.get_logger("app.services.transform")
 
 
-def _convert_timestamp_to_date(value) -> str:
-    """Convert YiDa timestamp (ms) or date string to 'YYYY-MM-DD' format.
-
-    YiDa date fields return millisecond timestamps.
-    Kingdee expects 'YYYY-MM-DD' date strings.
-    """
-    if isinstance(value, (int, float)):
-        return datetime.fromtimestamp(value / 1000, tz=timezone.utc).strftime("%Y-%m-%d")
-    if isinstance(value, str) and value:
-        return value
-    return ""
-
-
 # Maps Kingdee field names to (YiDa component ID, required) tuples.
 YIDA_TO_KINGDEE_HEADER_MAP: dict[str, tuple[str, bool]] = {
     "supplier_number": ("textField_mn79ji9x", True),         # 供应商编码
@@ -105,8 +92,7 @@ def _convert_timestamp_to_date(value) -> str:
     if value is None or value == "":
         return ""
     if isinstance(value, (int, float)):
-        from datetime import datetime
-        return datetime.fromtimestamp(value / 1000).strftime("%Y-%m-%d")
+        return datetime.fromtimestamp(value / 1000, tz=timezone.utc).strftime("%Y-%m-%d")
     return str(value)
 
 
