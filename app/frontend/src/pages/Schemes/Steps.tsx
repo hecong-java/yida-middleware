@@ -452,7 +452,7 @@ export default function StepsPage() {
           {schemeName && <Text type="secondary">{schemeName}</Text>}
         </div>
         <Space>
-          <Button onClick={() => navigate('/admin/schemes')}>返回方案列表</Button>
+          <Button onClick={() => navigate('/schemes')}>返回方案列表</Button>
         </Space>
       </div>
 

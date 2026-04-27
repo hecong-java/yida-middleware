@@ -97,21 +97,21 @@ export default function SchemesListPage() {
           <Button
             type="link"
             size="small"
-            onClick={() => navigate(`/admin/schemes/${record.id}/edit`)}
+            onClick={() => navigate(`/schemes/${record.id}/edit`)}
           >
             编辑
           </Button>
           <Button
             type="link"
             size="small"
-            onClick={() => navigate(`/admin/schemes/${record.id}/mappings`)}
+            onClick={() => navigate(`/schemes/${record.id}/mappings`)}
           >
             字段映射
           </Button>
           <Button
             type="link"
             size="small"
-            onClick={() => navigate(`/admin/schemes/${record.id}/steps`)}
+            onClick={() => navigate(`/schemes/${record.id}/steps`)}
           >
             步骤配置
           </Button>
@@ -152,7 +152,7 @@ export default function SchemesListPage() {
         <Button
           type="primary"
           icon={<PlusOutlined />}
-          onClick={() => navigate('/admin/schemes/create')}
+          onClick={() => navigate('/schemes/create')}
         >
           新建方案
         </Button>
@@ -178,7 +178,7 @@ export default function SchemesListPage() {
             >
               <Button
                 type="primary"
-                onClick={() => navigate('/admin/schemes/create')}
+                onClick={() => navigate('/schemes/create')}
               >
                 新建方案
               </Button>
