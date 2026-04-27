@@ -89,6 +89,15 @@ class StepsBatchUpdate(BaseModel):
     steps: list[StepConfig]
 
 
+class PreviewMappingRequest(BaseModel):
+    step_index: int = 0
+    form_instance_id: str = ""
+
+
+class TestFlowRequest(BaseModel):
+    form_instance_id: str = ""
+
+
 def _scheme_to_dict(scheme: Scheme) -> dict:
     """Serialize a Scheme ORM object to a response dict."""
     return {
@@ -442,7 +451,7 @@ async def update_steps(
 @schemes_router.post("/schemes/{scheme_id}/preview-mapping")
 async def preview_mapping(
     scheme_id: str,
-    body: dict,  # {"step_index": 0, "form_instance_id": "optional"}
+    body: PreviewMappingRequest,
     payload: dict = Depends(verify_admin_token),
     db: AsyncSession = Depends(get_db),
 ):
@@ -459,14 +468,14 @@ async def preview_mapping(
         select(SchemeStep).where(SchemeStep.scheme_id == scheme_id).order_by(SchemeStep.step_order)
     )
     steps = steps_result.scalars().all()
-    step_idx = body.get("step_index", 0)
+    step_idx = body.step_index
     if step_idx >= len(steps):
         raise HTTPException(status_code=400, detail="步骤索引超出范围")
 
     step = steps[step_idx]
 
     # Fetch a real instance for preview if formInstanceIdList provided
-    instance_id = body.get("form_instance_id", "")
+    instance_id = body.form_instance_id
     trigger_data = {}
     if instance_id:
         try:
@@ -499,7 +508,7 @@ async def preview_mapping(
 @schemes_router.post("/schemes/{scheme_id}/test-flow")
 async def test_flow(
     scheme_id: str,
-    body: dict,  # {"form_instance_id": "optional"}
+    body: TestFlowRequest,
     payload: dict = Depends(verify_admin_token),
     db: AsyncSession = Depends(get_db),
 ):
@@ -519,7 +528,7 @@ async def test_flow(
     if not steps:
         raise HTTPException(status_code=400, detail="方案没有配置步骤")
 
-    instance_id = body.get("form_instance_id", "")
+    instance_id = body.form_instance_id
     trigger_data = {}
     if instance_id:
         try:
