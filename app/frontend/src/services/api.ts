@@ -46,6 +46,17 @@ export const schemesApi = {
   delete: (id: string) => api.delete(`/schemes/${id}`),
   getMappings: (id: string) => api.get(`/schemes/${id}/mappings`),
   updateMappings: (id: string, data: Record<string, unknown>) => api.put(`/schemes/${id}/mappings`, data),
+  syncComponents: (id: string) => api.post(`/schemes/${id}/sync-components`),
+  getComponents: (id: string) => api.get(`/schemes/${id}/components`),
+  getSteps: (id: string) => api.get(`/schemes/${id}/steps`),
+  updateSteps: (id: string, data: Record<string, unknown>) => api.put(`/schemes/${id}/steps`, data),
+  previewMapping: (id: string, data: Record<string, unknown>) => api.post(`/schemes/${id}/preview-mapping`, data),
+  testFlow: (id: string, data: Record<string, unknown>) => api.post(`/schemes/${id}/test-flow`, data),
+};
+
+// Kingdee Field Catalog API
+export const kingdeeApi = {
+  getFields: () => api.get('/kingdee-fields'),
 };
 
 // Logs API
