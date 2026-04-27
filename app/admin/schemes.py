@@ -76,9 +76,9 @@ class StepConfig(BaseModel):
     trigger_type: str = "yida_trigger"
     target_type: str = "kingdee_api"
     target_api_path: str = ""
-    field_mapping: dict = {}
-    response_mapping: dict = {}
-    constant_fields: dict = {}
+    field_mapping: dict = Field(default_factory=dict)
+    response_mapping: dict = Field(default_factory=dict)
+    constant_fields: dict = Field(default_factory=dict)
     retry_count: int = 3
     timeout_seconds: int = 30
     subform_component_id: str = ""
