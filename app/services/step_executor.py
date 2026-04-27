@@ -374,13 +374,14 @@ async def execute_step_chain(
                 last_result = result
                 if result.get("success"):
                     break
-                logger.warning(
-                    "step_retry",
-                    step_name=step.name,
-                    attempt=attempt + 1,
-                    max_retries=retry_count,
-                    error=result.get("error"),
-                )
+                # Business logic failure -- do not retry, only transient errors warrant retry
+                if attempt < retry_count - 1:
+                    logger.warning(
+                        "step_business_failure_no_retry",
+                        step_name=step.name,
+                        error=result.get("error"),
+                    )
+                break
             except asyncio.TimeoutError:
                 last_result = {"success": False, "error": f"Step timed out after {timeout_seconds}s"}
                 logger.warning(
@@ -391,6 +392,12 @@ async def execute_step_chain(
                 )
             except Exception as exc:
                 last_result = {"success": False, "error": str(exc)}
+                logger.warning(
+                    "step_exception",
+                    step_name=step.name,
+                    attempt=attempt + 1,
+                    error=str(exc),
+                )
 
         if last_result is None:
             last_result = {"success": False, "error": "No result from step execution"}
