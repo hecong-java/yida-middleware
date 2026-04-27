@@ -115,10 +115,10 @@ Plans:
 **Plans:** 7 plans
 
 Plans:
-- [ ] 06-01-PLAN.md -- Database foundation: SchemeStep + KingdeeFieldCatalog models, Alembic migration with seed data, auto-migrate existing schemes
-- [ ] 06-02-PLAN.md -- Backend services: fetch_form_components() for YiDa API, TYPE_CONVERTERS registry for 22 component types
-- [ ] 06-03-PLAN.md -- Step executor engine: sequential chain execution, ${stepN.field} data passing, retry/timeout, 4 trigger/target combos
+- [x] 06-01-PLAN.md -- Database foundation: SchemeStep + KingdeeFieldCatalog models, Alembic migration with seed data, auto-migrate existing schemes
+- [x] 06-02-PLAN.md -- Backend services: fetch_form_components() for YiDa API, TYPE_CONVERTERS registry for 22 component types
+- [x] 06-03-PLAN.md -- Step executor engine: sequential chain execution, ${stepN.field} data passing, retry/timeout, 4 trigger/target combos
 - [ ] 06-04-PLAN.md -- Admin API endpoints: sync-components, steps CRUD, preview-mapping, test-flow, kingdee-fields, dual-path sync endpoint
-- [ ] 06-05-PLAN.md -- Frontend mapping refactor: two-column layout, sync button, type icons, AutoComplete for Kingdee fields
-- [ ] 06-06-PLAN.md -- Frontend step editor: drag-sort chain editor, step config forms, test modal, route + scheme list link
-- [ ] 06-07-PLAN.md -- Integration verification: full backend/frontend build check, backward compatibility validation
+- [x] 06-05-PLAN.md -- Frontend mapping refactor: two-column layout, sync button, type icons, AutoComplete for Kingdee fields
+- [x] 06-06-PLAN.md -- Frontend step editor: drag-sort chain editor, step config forms, test modal, route + scheme list link
+- [x] 06-07-PLAN.md -- Integration verification: full backend/frontend build check, backward compatibility validation
