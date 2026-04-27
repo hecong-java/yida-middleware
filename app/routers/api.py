@@ -179,7 +179,12 @@ async def sync_purchase_order(
                 kd_results = kd_data.get("result", []) if isinstance(kd_data, dict) else []
                 order_id = kd_results[0].get("id", "") if kd_results else ""
 
-                billno = payload.get("data", [{}])[0].get("billno", "") if payload.get("data") else ""
+                # Extract billno: from payload (legacy path) or from chain result data (multi-step path)
+                if request.schemeId and scheme and steps:
+                    chain_data = chain_result.get("steps", [{}])[-1].get("data", {}) if chain_result.get("steps") else {}
+                    billno = chain_data.get("data", {}).get("billno", "") if isinstance(chain_data, dict) else ""
+                else:
+                    billno = payload.get("data", [{}])[0].get("billno", "") if payload.get("data") else ""
                 # Prefer billno query — the YIDA_CGDD_CX endpoint requires billno.
                 # Fall back to id query if billno is unavailable.
                 if billno:
