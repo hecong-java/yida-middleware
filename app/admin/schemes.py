@@ -34,12 +34,12 @@ class SchemeCreate(BaseModel):
     yida_user_id: str
     kingdee_api_path: str = "pm/pm_purorderbill/add"
     org_number: str
-    header_mapping: dict
-    entry_mapping: dict
+    header_mapping: dict = Field(default_factory=dict)
+    entry_mapping: dict = Field(default_factory=dict)
     constant_fields: dict = Field(default_factory=dict)
     entry_constant_fields: dict = Field(default_factory=dict)
     entry_org_fields: list = Field(default_factory=list)
-    subform_component_id: str
+    subform_component_id: str = ""
     entry_id_yida_field: str = ""
 
 

@@ -1,4 +1,5 @@
 import asyncio
+import json
 import time
 
 import structlog
@@ -83,7 +84,7 @@ async def sync_purchase_order(
             log_entry = SyncLog(
                 scheme_id=request.schemeId,
                 status="success",
-                form_instance_ids=request.formInstanceIdList,
+                form_instance_ids=json.dumps(request.formInstanceIdList),
                 error_message="",
                 duration_ms=0,
                 is_replay=True,
@@ -165,6 +166,54 @@ async def sync_purchase_order(
         else:
             payload = build_kingdee_payload(instances)
             result = await create_purchase_order(payload)
+
+        # Step 4: On success, query Kingdee for full details and write back to YiDa.
+        if result["success"]:
+            try:
+                from app.services.kingdee_service import query_purchase_order_by_id
+                from app.services.transform import reverse_transform_to_yida
+                from app.services.yida_service import writeback_kingdee_changes
+
+                # Extract Kingdee order ID from creation response.
+                kd_data = result.get("data", {}).get("data", {})
+                kd_results = kd_data.get("result", []) if isinstance(kd_data, dict) else []
+                order_id = kd_results[0].get("id", "") if kd_results else ""
+
+                billno = payload.get("data", [{}])[0].get("billno", "") if payload.get("data") else ""
+                # Prefer billno query — the YIDA_CGDD_CX endpoint requires billno.
+                # Fall back to id query if billno is unavailable.
+                if billno:
+                    from app.services.kingdee_service import query_purchase_order
+                    query_result = await query_purchase_order(billno)
+                elif order_id:
+                    query_result = await query_purchase_order_by_id(order_id)
+                else:
+                    query_result = None
+
+                if query_result:
+                    rows = query_result.get("rows", [])
+                    if rows:
+                        yida_form_data = reverse_transform_to_yida(rows[0])
+                        # Use formInstanceId from the original sync request
+                        # for direct PUT update (serialNumberField cannot be searched).
+                        primary_instance_id = instance_ids[0] if instance_ids else None
+                        wb_result = await writeback_kingdee_changes(
+                            billno=billno or rows[0].get("billno", ""),
+                            form_data=yida_form_data,
+                            appType=app_type,
+                            formUuid=form_uuid,
+                            systemToken=system_token,
+                            userId=user_id,
+                            formInstanceId=primary_instance_id,
+                        )
+                        logger.info("writeback_result", success=wb_result.get("success"))
+                    else:
+                        logger.warning("writeback_no_rows", order_id=order_id, billno=billno)
+                else:
+                    logger.warning("writeback_query_empty", order_id=order_id, billno=billno)
+            except Exception as wb_exc:
+                # Writeback failure should not fail the overall sync.
+                logger.warning("writeback_failed", error=str(wb_exc))
         duration_ms = int((time.monotonic() - start_time) * 1000)
 
         # Log to database.
@@ -172,7 +221,7 @@ async def sync_purchase_order(
         log_entry = SyncLog(
             scheme_id=request.schemeId or "",
             status=log_status,
-            form_instance_ids=request.formInstanceIdList,
+            form_instance_ids=json.dumps(request.formInstanceIdList),
             request_params={
                 "schemeId": request.schemeId,
                 "formInstanceIdList": request.formInstanceIdList,
@@ -225,7 +274,7 @@ async def sync_purchase_order(
         log_entry = SyncLog(
             scheme_id=request.schemeId or "",
             status="error",
-            form_instance_ids=request.formInstanceIdList,
+            form_instance_ids=json.dumps(request.formInstanceIdList),
             request_params={
                 "schemeId": request.schemeId,
                 "formInstanceIdList": request.formInstanceIdList,
