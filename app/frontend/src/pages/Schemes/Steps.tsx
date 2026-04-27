@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   Card,
@@ -66,20 +66,6 @@ interface SchemeStep {
   timeout_seconds: number;
   subform_component_id: string;
   entry_id_yida_field: string;
-}
-
-interface StepFormValues {
-  name: string;
-  trigger_type: string;
-  target_type: string;
-  target_api_path?: string;
-  field_mapping_list?: { key: string; value: string }[];
-  response_mapping_list?: { key: string; value: string }[];
-  constant_fields_list?: { key: string; value: string }[];
-  retry_count: number;
-  timeout_seconds: number;
-  subform_component_id?: string;
-  entry_id_yida_field?: string;
 }
 
 /** Convert Record<string, string> to Form.List array format */
@@ -201,9 +187,6 @@ export default function StepsPage() {
   const [singleTestStepIndex, setSingleTestStepIndex] = useState<number | null>(null);
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
-
-  // Per-step form instances
-  const [stepForms, setStepForms] = useState<Record<string, Form.useFormInstance>>();
 
   useEffect(() => {
     if (id) fetchData(id);
@@ -379,7 +362,7 @@ export default function StepsPage() {
         )}
 
         {/* Field mappings */}
-        <Divider orientation="left" style={{ fontSize: 13 }}>字段映射</Divider>
+        <Divider style={{ fontSize: 13 }}>字段映射</Divider>
         <FieldMappingList
           items={recordToList(step.field_mapping)}
           onChange={(items) => updateStep(step.id, { field_mapping: listToRecord(items) })}
@@ -388,7 +371,7 @@ export default function StepsPage() {
         />
 
         {/* Response field extraction (D-24) */}
-        <Divider orientation="left" style={{ fontSize: 13 }}>响应字段提取</Divider>
+        <Divider style={{ fontSize: 13 }}>响应字段提取</Divider>
         <FieldMappingList
           items={recordToList(step.response_mapping)}
           onChange={(items) => updateStep(step.id, { response_mapping: listToRecord(items) })}
@@ -399,7 +382,7 @@ export default function StepsPage() {
         />
 
         {/* Constant fields */}
-        <Divider orientation="left" style={{ fontSize: 13 }}>固定字段</Divider>
+        <Divider style={{ fontSize: 13 }}>固定字段</Divider>
         <FieldMappingList
           items={recordToList(step.constant_fields)}
           onChange={(items) => updateStep(step.id, { constant_fields: listToRecord(items) })}
@@ -408,7 +391,7 @@ export default function StepsPage() {
         />
 
         {/* Retry and timeout */}
-        <Divider orientation="left" style={{ fontSize: 13 }}>高级设置</Divider>
+        <Divider style={{ fontSize: 13 }}>高级设置</Divider>
         <Space style={{ display: 'flex', marginBottom: 16 }} align="start">
           <Form.Item label="重试次数" style={{ marginBottom: 0 }}>
             <InputNumber
