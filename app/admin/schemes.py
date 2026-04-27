@@ -492,7 +492,7 @@ async def preview_mapping(
 
     from app.services.step_executor import execute_single_step
     context = {"trigger": trigger_data}
-    result = await execute_single_step(step, trigger_data, context, scheme_config)
+    result = await execute_single_step(step, trigger_data, context, scheme_config, dry_run=True)
     return result
 
 
@@ -544,7 +544,7 @@ async def test_flow(
     }
 
     from app.services.step_executor import execute_step_chain
-    result = await execute_step_chain(steps, trigger_data, scheme_config)
+    result = await execute_step_chain(steps, trigger_data, scheme_config, dry_run=True)
     return result
 
 

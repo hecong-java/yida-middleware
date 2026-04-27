@@ -148,6 +148,7 @@ async def execute_single_step(
     trigger_data: dict,
     context: dict,
     scheme_config: dict | None = None,
+    dry_run: bool = False,
 ) -> dict:
     """Execute a single step in the chain.
 
@@ -156,6 +157,7 @@ async def execute_single_step(
         trigger_data: Original trigger payload data.
         context: Shared execution context for data passing.
         scheme_config: Dict with scheme-level config (appType, formUuid, etc.).
+        dry_run: If True, build the payload but do not call Kingdee API (no side effects).
 
     Returns:
         Dict with 'success', 'data'/'error' keys.
@@ -219,6 +221,8 @@ async def execute_single_step(
                     billentry.append(entry)
                 payload["data"][0]["billentry"] = billentry
 
+            if dry_run:
+                return {"success": True, "data": payload, "dry_run": True}
             result = await create_purchase_order(payload)
             return {"success": result.get("success", False), "data": result.get("data"), "error": result.get("error")}
 
@@ -319,6 +323,8 @@ async def execute_single_step(
                                 comp_type = type_map[yida_source]
                                 entry_row[kingdee_field] = convert_by_type(raw_val, comp_type)
 
+            if dry_run:
+                return {"success": True, "data": payload, "dry_run": True}
             result = await create_purchase_order(payload)
             return {"success": result.get("success", False), "data": result.get("data"), "error": result.get("error")}
 
@@ -334,6 +340,7 @@ async def execute_step_chain(
     steps: list,  # list of SchemeStep ORM objects, ordered by step_order
     trigger_data: dict,
     scheme_config: dict | None = None,
+    dry_run: bool = False,
 ) -> dict:
     """Execute a chain of steps sequentially.
 
@@ -344,6 +351,7 @@ async def execute_step_chain(
         steps: List of SchemeStep ORM objects, ordered by step_order.
         trigger_data: Original trigger payload.
         scheme_config: Dict with scheme-level config (appType, formUuid, etc.).
+        dry_run: If True, build payloads but do not call Kingdee API (no side effects).
 
     Returns:
         Dict with 'success', 'steps' (list of per-step results), 'error'.
@@ -360,7 +368,7 @@ async def execute_step_chain(
         for attempt in range(retry_count):
             try:
                 result = await asyncio.wait_for(
-                    execute_single_step(step, trigger_data, context, scheme_config),
+                    execute_single_step(step, trigger_data, context, scheme_config, dry_run=dry_run),
                     timeout=timeout_seconds,
                 )
                 last_result = result
