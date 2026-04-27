@@ -8,6 +8,7 @@ All endpoints require JWT authentication via verify_admin_token.
 import uuid
 from datetime import datetime, timezone
 
+import structlog
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -19,6 +20,8 @@ from app.db.models import Scheme, SchemeStep, KingdeeFieldCatalog
 from app.services.yida_service import fetch_form_components, fetch_form_instances
 
 schemes_router = APIRouter()
+
+logger = structlog.get_logger("app.admin.schemes")
 
 
 # --- Pydantic models ---
@@ -305,7 +308,8 @@ async def sync_components(
             userId=scheme.yida_user_id,
         )
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"组件同步失败：{exc}")
+        logger.error("sync_components_failed", scheme_id=scheme_id, error=str(exc))
+        raise HTTPException(status_code=500, detail="组件同步失败，请查看服务日志")
 
     if not components:
         raise HTTPException(status_code=500, detail="组件同步失败：未返回组件数据")
