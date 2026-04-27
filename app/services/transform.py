@@ -4,6 +4,8 @@ Maps YiDa formData component IDs to Kingdee purchase order fields.
 Builds the full nested JSON payload including the billentry array.
 """
 
+from collections.abc import Callable
+
 import structlog
 
 logger = structlog.get_logger("app.services.transform")
@@ -48,6 +50,141 @@ _ENTRY_ORG_FIELDS: list[str] = [
 # Default subform component ID and entry ID field for backward compatibility.
 SUBFORM_COMPONENT_ID: str = ""
 ENTRY_ID_YIDA_FIELD: str = ""
+
+
+# --- Type Conversion Registry (D-16, D-17) ---
+
+
+def _convert_timestamp_to_date(value) -> str:
+    """Convert timestamp (milliseconds) or ISO date string to YYYY-MM-DD."""
+    if value is None or value == "":
+        return ""
+    if isinstance(value, (int, float)):
+        from datetime import datetime
+        return datetime.fromtimestamp(value / 1000).strftime("%Y-%m-%d")
+    return str(value)
+
+
+def _convert_text(value) -> str:
+    """Passthrough converter for text-like fields."""
+    return str(value) if value is not None else ""
+
+
+def _convert_number(value):
+    """Convert numberField value to float. Handles string-wrapped numbers."""
+    if value is None or value == "":
+        return 0
+    try:
+        return float(value)
+    except (ValueError, TypeError):
+        return 0
+
+
+def _convert_integer(value):
+    """Convert rateField (Integer) value."""
+    if value is None or value == "":
+        return 0
+    try:
+        return int(value)
+    except (ValueError, TypeError):
+        return 0
+
+
+def _convert_date(value):
+    """Convert dateField value (timestamp ms or string) to YYYY-MM-DD."""
+    return _convert_timestamp_to_date(value)
+
+
+def _convert_multiselect(value):
+    """Convert checkboxField/multiSelectField (String[]) to comma-separated string."""
+    if isinstance(value, list):
+        return ",".join(str(v) for v in value if v)
+    if value is None or value == "":
+        return ""
+    return str(value)
+
+
+def _convert_employee(value):
+    """Convert employeeField (String[] of userIds) -- extract first userId."""
+    if isinstance(value, list) and value:
+        return str(value[0])
+    if value is None or value == "":
+        return ""
+    return str(value)
+
+
+def _convert_department(value):
+    """Convert departmentField (String[] of dept IDs) -- extract first dept ID."""
+    if isinstance(value, list) and value:
+        return str(value[0])
+    if value is None or value == "":
+        return ""
+    return str(value)
+
+
+def _convert_subform(value):
+    """Convert tableField (JSONArray) -- pass through for recursive handling."""
+    return value if isinstance(value, list) else []
+
+
+def _convert_json_array(value):
+    """Convert imageField/attachmentField (JSONArray) -- passthrough."""
+    return value if isinstance(value, list) else []
+
+
+def _convert_address(value):
+    """Convert addressField (JSONObject) -- extract address text."""
+    if isinstance(value, dict):
+        return value.get("address", str(value))
+    return str(value) if value is not None else ""
+
+
+def _convert_hyperlink(value):
+    """Convert hyperlinkField (JSONArray of {link, text}) -- extract first URL."""
+    if isinstance(value, list) and value:
+        first = value[0] if isinstance(value[0], dict) else {}
+        return first.get("link", str(value[0]))
+    return str(value) if value is not None else ""
+
+
+# D-17: Registry mapping YiDa component type to conversion function.
+# D-18: Full support for all 22 YiDa component types.
+TYPE_CONVERTERS: dict[str, Callable] = {
+    "textField": _convert_text,
+    "textareaField": _convert_text,
+    "numberField": _convert_number,
+    "radioField": _convert_text,
+    "checkboxField": _convert_multiselect,
+    "rateField": _convert_integer,
+    "selectField": _convert_text,
+    "multiSelectField": _convert_multiselect,
+    "cascaderField": _convert_multiselect,
+    "dateField": _convert_date,
+    "dateRangeField": _convert_multiselect,  # returns array of timestamps
+    "imageField": _convert_json_array,
+    "attachmentField": _convert_json_array,
+    "employeeField": _convert_employee,
+    "departmentField": _convert_department,
+    "tableField": _convert_subform,
+    "countryRegionField": _convert_json_array,
+    "addressField": _convert_address,
+    "citySelectField": _convert_multiselect,
+    "richTextField": _convert_text,
+    "hyperlinkField": _convert_hyperlink,
+    "associationField": _convert_json_array,
+}
+
+
+def convert_by_type(value, component_type: str):
+    """Convert a YiDa field value based on its component type.
+
+    D-20: Unknown types fall back to text passthrough (no error).
+    """
+    converter = TYPE_CONVERTERS.get(component_type, _convert_text)
+    try:
+        return converter(value)
+    except Exception:
+        return _convert_text(value)
 
 
 def build_kingdee_payload(
