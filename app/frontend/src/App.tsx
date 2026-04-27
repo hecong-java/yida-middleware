@@ -9,6 +9,7 @@ import DashboardPage from './pages/Dashboard';
 import SchemesListPage from './pages/Schemes/List';
 import SchemeCreatePage from './pages/Schemes/Create';
 import MappingsPage from './pages/Schemes/Mappings';
+import StepsPage from './pages/Schemes/Steps';
 import LogsPage from './pages/Logs';
 import AlertsPage from './pages/Alerts';
 
@@ -44,6 +45,7 @@ function App() {
             <Route path="schemes/create" element={<SchemeCreatePage />} />
             <Route path="schemes/:id/edit" element={<SchemeCreatePage />} />
             <Route path="schemes/:id/mappings" element={<MappingsPage />} />
+            <Route path="schemes/:id/steps" element={<StepsPage />} />
             <Route path="logs" element={<LogsPage />} />
             <Route path="settings/alerts" element={<AlertsPage />} />
           </Route>

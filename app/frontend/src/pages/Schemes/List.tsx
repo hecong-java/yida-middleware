@@ -91,7 +91,7 @@ export default function SchemesListPage() {
     {
       title: '操作',
       key: 'actions',
-      width: 220,
+      width: 300,
       render: (_, record) => (
         <Space size="small">
           <Button
@@ -107,6 +107,13 @@ export default function SchemesListPage() {
             onClick={() => navigate(`/admin/schemes/${record.id}/mappings`)}
           >
             字段映射
+          </Button>
+          <Button
+            type="link"
+            size="small"
+            onClick={() => navigate(`/admin/schemes/${record.id}/steps`)}
+          >
+            步骤配置
           </Button>
           <Popconfirm
             title={`确定删除方案「${record.name}」？删除后关联的同步将无法继续。`}
