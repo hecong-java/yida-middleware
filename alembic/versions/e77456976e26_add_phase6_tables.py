@@ -6,6 +6,7 @@ Create Date: 2026-04-27 09:12:57.012392
 
 """
 import json
+import logging
 import uuid
 from datetime import datetime, timezone
 from typing import Sequence, Union
@@ -19,6 +20,8 @@ revision: str = 'e77456976e26'
 down_revision: Union[str, None] = 'ca54f4d15382'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
+
+_migration_logger = logging.getLogger("alembic.e77456976e26")
 
 
 # Seed data for kingdee_field_catalog, derived from transform.py hardcoded maps.
@@ -135,6 +138,14 @@ def upgrade() -> None:
         if scheme.header_mapping:
             combined_mapping.update(scheme.header_mapping)
         if scheme.entry_mapping:
+            # Check for key collisions before merging
+            if isinstance(scheme.header_mapping, dict) and isinstance(scheme.entry_mapping, dict):
+                collisions = set(scheme.header_mapping.keys()) & set(scheme.entry_mapping.keys())
+                for key in collisions:
+                    _migration_logger.warning(
+                        "mapping_key_collision scheme=%s key=%s: entry value will overwrite header value",
+                        scheme.id, key,
+                    )
             combined_mapping.update(scheme.entry_mapping)
 
         # Merge constant fields from header and entry levels
