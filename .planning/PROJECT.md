@@ -31,6 +31,13 @@
 
 ### Validated
 
+- [x] YiDa组件自动发现与类型感知字段映射 — Validated in Phase 06: YiDa Component Mapping (fetch_form_components + TYPE_CONVERTERS registry)
+- [x] 多步骤链式执行引擎（支持步骤间数据传递、重试/超时、4种触发/目标组合） — Validated in Phase 06: YiDa Component Mapping (step_executor.py with ${stepN.fieldName} syntax)
+- [x] 金蝶字段目录AutoComplete与映射配置UI重构 — Validated in Phase 06: YiDa Component Mapping (two-column layout with sync button, type icons, AutoComplete)
+- [x] 步骤链可视化编辑器（拖拽排序、步骤配置、测试功能） — Validated in Phase 06: YiDa Component Mapping (Steps.tsx with @dnd-kit drag-sort)
+
+### Validated
+
 - [x] Web管理界面（方案CRUD、字段映射、同步日志、仪表盘、告警配置） — Validated in Phase 05: Demo (React + Ant Design admin SPA)
 - [x] 数据库驱动的方案配置（替代硬编码映射） — Validated in Phase 05: Demo (SQLAlchemy + Alembic)
 - [x] 异常告警机制（钉钉Webhook通知） — Validated in Phase 05: Demo (alert_service with aggregation)
@@ -90,4 +97,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-04-24 after Phase 05 completion*
+*Last updated: 2026-04-27 after Phase 06 completion*
