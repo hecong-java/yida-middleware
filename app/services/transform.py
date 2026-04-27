@@ -2,41 +2,86 @@
 
 Maps YiDa formData component IDs to Kingdee purchase order fields.
 Builds the full nested JSON payload including the billentry array.
+Supports subform-based entry extraction where one form instance
+contains multiple entry rows inside a subform component.
 """
 
 from collections.abc import Callable
 
 import structlog
+from datetime import datetime, timezone
 
 logger = structlog.get_logger("app.services.transform")
 
-# Maps YiDa formData component IDs to Kingdee header fields.
-# Values are placeholder field IDs -- user provides actual IDs at deployment.
-YIDA_TO_KINGDEE_HEADER_MAP: dict[str, str] = {
-    "org_number": "textField_org_number",
-    "supplier_number": "textField_supplier_number",
-    "biztime": "textField_biztime",
+
+def _convert_timestamp_to_date(value) -> str:
+    """Convert YiDa timestamp (ms) or date string to 'YYYY-MM-DD' format.
+
+    YiDa date fields return millisecond timestamps.
+    Kingdee expects 'YYYY-MM-DD' date strings.
+    """
+    if isinstance(value, (int, float)):
+        return datetime.fromtimestamp(value / 1000, tz=timezone.utc).strftime("%Y-%m-%d")
+    if isinstance(value, str) and value:
+        return value
+    return ""
+
+
+# Maps Kingdee field names to (YiDa component ID, required) tuples.
+YIDA_TO_KINGDEE_HEADER_MAP: dict[str, tuple[str, bool]] = {
+    "supplier_number": ("textField_mn79ji9x", True),         # 供应商编码
+    "biztime": ("dateField_mn79ji9u", True),                  # 订单日期
+    "lyw8_mulcombofield": ("textField_moautct9", False),      # 下单部门编码
+    "operator_operatornumber": ("textField_moautcta", False),  # 采购专员编码
+    "paycondition_number": ("textField_moautctb", False),      # 付款条件编码
+    "billno": ("serialNumberField_mn79ji9t", False),           # 采购单号
+    "trdbillno": ("serialNumberField_mn79ji9t", False),        # 来源单号（同 billno）
 }
 
-# Maps YiDa formData component IDs to Kingdee billentry fields.
-YIDA_TO_KINGDEE_ENTRY_MAP: dict[str, str] = {
-    "material_number": "textField_material_number",
-    "qty": "numberField_qty",
-    "unit_number": "textField_unit_number",
-    "deliverdate": "textField_deliverdate",
+# Header fields that need date conversion (timestamp → date string).
+_HEADER_DATE_FIELDS = {"biztime"}
+
+# Maps Kingdee billentry field names to (YiDa component ID, required) tuples.
+YIDA_TO_KINGDEE_ENTRY_MAP: dict[str, tuple[str, bool]] = {
+    "id": ("textField_mo9hoklh", False),          # 明细行ID（正向不传，反向回写）
+    "material_number": ("textField_mn79jia7", True),     # 物料编码
+    "qty": ("numberField_mnsipge1", True),               # 数量
+    "unit_number": ("textField_mnrcr1m4", True),         # 采购单位
+    "priceandtax": ("textField_mniltlsb", False),        # 价税合计
+    "warehouse_number": ("textField_mnrcr1m5", False),   # 仓库编码
+    "taxrateid_number": ("textField_mnd0alup", False),   # 税率编码
 }
 
-# Constant fields for Kingdee purchase order payload (per D-07).
+# Entry fields that need date conversion (timestamp → date string).
+_ENTRY_DATE_FIELDS = {"deliverdate"}
+
+
+def _yida_id(value) -> str:
+    """Extract YiDa component ID from mapping value (str or tuple)."""
+    return value[0] if isinstance(value, tuple) else value
+
+
+def _is_required(value) -> bool:
+    """Extract required flag from mapping value. Defaults to True for old str format."""
+    return value[1] if isinstance(value, tuple) else True
+
+# Constant fields for Kingdee purchase order payload.
 _CONSTANT_FIELDS: dict = {
+    "org_number": "hnnl8888",
     "billtype_number": "pm_PurOrderBill_STD_BT_S",
     "biztype_number": "110",
-    "ownertype": "bos_org",
-    "linetype_number": "010",
-    "discounttype": "NULL",  # STRING "NULL", not JSON null
     "settlecurrency_number": "CNY",
+    "istax": True,
     "paymode": "CREDIT",
     "exratetable_number": "ERT-01",
     "exchangerate": "1",
+}
+
+# Entry-level constant fields.
+_ENTRY_CONSTANT_FIELDS: dict = {
+    "ownertype": "bos_org",
+    "linetype_number": "010",
+    "discounttype": "NULL",
 }
 
 # Entry-level constant fields that copy from header org_number.
@@ -47,8 +92,8 @@ _ENTRY_ORG_FIELDS: list[str] = [
     "owner_number",
 ]
 
-# Default subform component ID and entry ID field for backward compatibility.
-SUBFORM_COMPONENT_ID: str = ""
+# Default subform component ID (订单明细).
+SUBFORM_COMPONENT_ID: str = "tableField_mn79jia6"
 ENTRY_ID_YIDA_FIELD: str = ""
 
 
@@ -200,26 +245,11 @@ def build_kingdee_payload(
 ) -> dict:
     """Build the Kingdee purchase order payload from YiDa form instances.
 
-    Per D-03: single group -- all instances form one purchase order.
-    Per D-04: first instance provides header fields, all instances
-    contribute one billentry row each.
-
-    Args:
-        instances: List of form instance dicts, each with a formData key.
-        header_mapping: Kingdee field -> YiDa component ID for header fields.
-        entry_mapping: Kingdee field -> YiDa component ID for entry fields.
-        constant_fields: Constant fields injected into every header.
-        entry_constant_fields: Constant fields injected into every entry.
-        entry_org_fields: Entry fields that copy the header org_number value.
-        subform_component_id: YiDa subform component ID (unused in forward sync).
-        entry_id_yida_field: YiDa field for entry ID (unused in forward sync).
-        org_number: Organization number override (replaces header-derived value).
-
-    Returns:
-        Full Kingdee payload dict with ``{"data": [{...}]}`` structure.
-
-    Raises:
-        ValueError: If required mapped fields are missing or empty.
+    Supports two modes:
+    1. **Subform mode** (default): First instance provides header fields,
+       entries are extracted from the subform component inside formData.
+    2. **Multi-instance mode**: Each instance provides one entry row
+       (backward compat when subform_component_id is empty).
     """
     if not instances:
         raise ValueError("No form instances provided")
@@ -228,13 +258,12 @@ def build_kingdee_payload(
     _header_map = header_mapping if header_mapping is not None else YIDA_TO_KINGDEE_HEADER_MAP
     _entry_map = entry_mapping if entry_mapping is not None else YIDA_TO_KINGDEE_ENTRY_MAP
     _constants = constant_fields if constant_fields is not None else _CONSTANT_FIELDS
-    _entry_constants = entry_constant_fields if entry_constant_fields is not None else {}
+    _entry_constants = entry_constant_fields if entry_constant_fields is not None else _ENTRY_CONSTANT_FIELDS
     _entry_orgs = entry_org_fields if entry_org_fields is not None else _ENTRY_ORG_FIELDS
     _subform_id = subform_component_id if subform_component_id is not None else SUBFORM_COMPONENT_ID
     _entry_id_field = entry_id_yida_field if entry_id_yida_field is not None else ENTRY_ID_YIDA_FIELD
-    _org_number = org_number if org_number is not None else "hnnl8888"
 
-    # Per D-09: validate required fields exist and are non-empty in every instance.
+    # Validate required fields.
     _validate_required_fields(
         instances,
         header_mapping=_header_map,
@@ -242,35 +271,58 @@ def build_kingdee_payload(
         subform_component_id=_subform_id,
     )
 
-    # Extract header from first instance (per D-04).
+    # Extract header from first instance.
     first_form_data = instances[0].get("formData", {})
     header = {}
-    for kingdee_field, yida_component_id in _header_map.items():
-        header[kingdee_field] = first_form_data.get(yida_component_id, "")
+    for kingdee_field, mapping_value in _header_map.items():
+        yida_component_id = _yida_id(mapping_value)
+        raw_value = first_form_data.get(yida_component_id, "")
+        # Skip optional fields when empty.
+        if not raw_value and not _is_required(mapping_value):
+            continue
+        if kingdee_field in _HEADER_DATE_FIELDS:
+            header[kingdee_field] = _convert_timestamp_to_date(raw_value)
+        else:
+            header[kingdee_field] = raw_value
 
     # Add constant fields.
     header.update(_constants)
 
-    # Build billentry list: one entry per instance.
+    # Resolve org_number: from constants or param.
+    org_number_value = header.get("org_number") or org_number or "hnnl8888"
+
+    # Build billentry list.
     billentry: list[dict] = []
-    org_number_value = _org_number
 
-    for instance in instances:
-        form_data = instance.get("formData", {})
-        entry: dict = {}
-
-        # Map entry fields from YiDa.
-        for kingdee_field, yida_component_id in _entry_map.items():
-            entry[kingdee_field] = form_data.get(yida_component_id, "")
-
-        # Add entry-level constant fields.
-        entry.update(_entry_constants)
-
-        # Set entry org fields from org_number.
-        for org_field in _entry_orgs:
-            entry[org_field] = org_number_value
-
-        billentry.append(entry)
+    if _subform_id:
+        # Subform mode: extract entries from subform rows in first instance.
+        subform_data = first_form_data.get(_subform_id, [])
+        if isinstance(subform_data, list):
+            for row_idx, subform_row in enumerate(subform_data):
+                # Skip rows where all required entry fields are empty.
+                has_any_data = any(
+                    subform_row.get(_yida_id(mv))
+                    for _, mv in _entry_map.items()
+                    if _is_required(mv)
+                )
+                if not has_any_data:
+                    continue
+                entry = _build_entry(
+                    subform_row, _entry_map, _entry_constants, _entry_orgs, org_number_value
+                )
+                # Copy deliverdate from header biztime if not in subform.
+                deliverdate = entry.get("deliverdate", "")
+                if not deliverdate:
+                    entry["deliverdate"] = header.get("biztime", "")
+                billentry.append(entry)
+    else:
+        # Multi-instance mode: each instance is one entry row (backward compat).
+        for instance in instances:
+            form_data = instance.get("formData", {})
+            entry = _build_entry(
+                form_data, _entry_map, _entry_constants, _entry_orgs, org_number_value
+            )
+            billentry.append(entry)
 
     header["billentry"] = billentry
 
@@ -278,45 +330,202 @@ def build_kingdee_payload(
         "kingdee_payload_built",
         headerFields=list(_header_map.keys()),
         entryCount=len(billentry),
+        subformMode=bool(_subform_id),
     )
 
     return {"data": [header]}
 
 
+def _build_entry(
+    form_data: dict,
+    entry_map: dict,
+    entry_constants: dict,
+    entry_org_fields: list[str],
+    org_number_value: str,
+) -> dict:
+    """Build a single billentry row from form data."""
+    entry: dict = {}
+
+    # Map entry fields from YiDa.
+    for kingdee_field, mapping_value in entry_map.items():
+        yida_component_id = _yida_id(mapping_value)
+        raw_value = form_data.get(yida_component_id, "")
+        # Skip optional fields when empty (e.g. id for new orders).
+        if not raw_value and not _is_required(mapping_value):
+            continue
+        if kingdee_field in _ENTRY_DATE_FIELDS:
+            entry[kingdee_field] = _convert_timestamp_to_date(raw_value)
+        else:
+            entry[kingdee_field] = raw_value
+
+    # Add entry-level constant fields.
+    entry.update(entry_constants)
+
+    # Set entry org fields from org_number.
+    for org_field in entry_org_fields:
+        entry[org_field] = org_number_value
+
+    return entry
+
+
 def _validate_required_fields(
     instances: list[dict],
-    header_mapping: dict[str, str] | None = None,
-    entry_mapping: dict[str, str] | None = None,
+    header_mapping: dict | None = None,
+    entry_mapping: dict | None = None,
     subform_component_id: str | None = None,
 ) -> None:
-    """Validate that all mapped fields exist and are non-empty in every instance.
-
-    Per D-09: raises ValueError listing which fields are missing from which instance.
-
-    Args:
-        instances: List of form instance dicts.
-        header_mapping: Kingdee field -> YiDa component ID for header fields.
-        entry_mapping: Kingdee field -> YiDa component ID for entry fields.
-        subform_component_id: YiDa subform component ID (unused in validation).
-
-    Raises:
-        ValueError: With details of missing fields per instance.
-    """
+    """Validate that required mapped fields exist and are non-empty."""
     _header_map = header_mapping if header_mapping is not None else YIDA_TO_KINGDEE_HEADER_MAP
     _entry_map = entry_mapping if entry_mapping is not None else YIDA_TO_KINGDEE_ENTRY_MAP
-    all_required_ids = set(_header_map.values()) | set(_entry_map.values())
+    _subform_id = subform_component_id if subform_component_id is not None else SUBFORM_COMPONENT_ID
     errors: list[str] = []
 
     for idx, instance in enumerate(instances):
         form_data = instance.get("formData", {})
-        for component_id in sorted(all_required_ids):
+
+        # Validate required header fields.
+        for kingdee_field, mapping_value in _header_map.items():
+            if not _is_required(mapping_value):
+                continue
+            component_id = _yida_id(mapping_value)
             value = form_data.get(component_id)
             if value is None or (isinstance(value, str) and value.strip() == ""):
                 errors.append(
-                    f"Instance {idx}: missing or empty field '{component_id}'"
+                    f"Instance {idx}: missing or empty header field '{component_id}'"
                 )
+
+        # Validate required entry fields.
+        if _subform_id:
+            subform_data = form_data.get(_subform_id, [])
+            if isinstance(subform_data, list):
+                if not subform_data:
+                    errors.append(
+                        f"Instance {idx}: subform '{_subform_id}' is empty"
+                    )
+                for row_idx, subform_row in enumerate(subform_data):
+                    # Skip rows where all required entry fields are empty
+                    # (e.g. garbage rows from a previous bad writeback).
+                    has_any_data = any(
+                        subform_row.get(_yida_id(mv))
+                        for _, mv in _entry_map.items()
+                        if _is_required(mv)
+                    )
+                    if not has_any_data:
+                        continue
+                    for kingdee_field, mapping_value in _entry_map.items():
+                        if not _is_required(mapping_value):
+                            continue
+                        component_id = _yida_id(mapping_value)
+                        value = subform_row.get(component_id)
+                        if value is None or (isinstance(value, str) and value.strip() == ""):
+                            errors.append(
+                                f"Instance {idx} subform row {row_idx}: missing or empty field '{component_id}'"
+                            )
+        else:
+            for kingdee_field, mapping_value in _entry_map.items():
+                if not _is_required(mapping_value):
+                    continue
+                component_id = _yida_id(mapping_value)
+                value = form_data.get(component_id)
+                if value is None or (isinstance(value, str) and value.strip() == ""):
+                    errors.append(
+                        f"Instance {idx}: missing or empty field '{component_id}'"
+                    )
 
     if errors:
         error_msg = "Required fields missing: " + "; ".join(errors)
         logger.error("payload_validation_failed", errors=errors)
         raise ValueError(error_msg)
+
+
+# ---------------------------------------------------------------------------
+# Reverse transform: Kingdee → YiDa (for writeback after order creation)
+# ---------------------------------------------------------------------------
+
+def _convert_date_to_timestamp_ms(value) -> int | str:
+    """Convert a date/datetime string from Kingdee to millisecond timestamp for YiDa.
+
+    Kingdee returns dates like '2026-04-23 00:00:00' or '2026-04-23'.
+    YiDa date components expect millisecond timestamps.
+    """
+    if isinstance(value, (int, float)):
+        return int(value)
+    if isinstance(value, str) and value:
+        for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
+            try:
+                dt = datetime.strptime(value, fmt).replace(tzinfo=timezone.utc)
+                return int(dt.timestamp() * 1000)
+            except ValueError:
+                continue
+    return value
+
+
+# Aliases: Kingdee query API returns different field names than the add API.
+# e.g. add API uses "material_number" but query returns "materialnumber".
+_KINGDEE_QUERY_HEADER_ALIASES: dict[str, str] = {
+    "providersuppliernumber": "supplier_number",
+    "operatornumber": "operator_operatornumber",
+}
+_KINGDEE_QUERY_ENTRY_ALIASES: dict[str, str] = {
+    "materialnumber": "material_number",
+    "warehousenumber": "warehouse_number",
+}
+
+
+def reverse_transform_to_yida(kingdee_row: dict) -> dict:
+    """Transform a Kingdee query result row back to YiDa formData format.
+
+    Reverse-maps Kingdee field names to YiDa component IDs using
+    the inverse of the forward mapping tables.
+
+    Args:
+        kingdee_row: A single row from Kingdee query result (contains
+            header fields and a ``billentry`` list).
+
+    Returns:
+        Dict of YiDa formData suitable for the upsert API, including
+        the subform component populated with entry rows.
+    """
+    # YIDA_TO_KINGDEE_HEADER_MAP maps kingdee_field → (yida_component_id, required).
+    # Extract just the yida_id for reverse lookup.
+    _header_map = YIDA_TO_KINGDEE_HEADER_MAP
+    _entry_map = YIDA_TO_KINGDEE_ENTRY_MAP
+
+    form_data: dict = {}
+
+    # Map header fields (kingdee_row top-level keys → yida component IDs).
+    for kingdee_field, value in kingdee_row.items():
+        if kingdee_field in ("billentry",):
+            continue
+        # Normalize Kingdee query field name to mapping key.
+        lookup = _KINGDEE_QUERY_HEADER_ALIASES.get(kingdee_field, kingdee_field)
+        if lookup in _header_map:
+            yida_id = _yida_id(_header_map[lookup])
+            if yida_id.startswith("dateField_"):
+                value = _convert_date_to_timestamp_ms(value)
+            form_data[yida_id] = value
+
+    # Map billentry rows → YiDa subform format.
+    billentry = kingdee_row.get("billentry", [])
+    subform_rows: list[dict] = []
+    for entry_row in billentry:
+        subform_row: dict = {}
+        for kingdee_field, value in entry_row.items():
+            # Normalize Kingdee query field name to mapping key.
+            lookup = _KINGDEE_QUERY_ENTRY_ALIASES.get(kingdee_field, kingdee_field)
+            if lookup in _entry_map:
+                yida_id = _yida_id(_entry_map[lookup])
+                if yida_id.startswith("dateField_"):
+                    value = _convert_date_to_timestamp_ms(value)
+                subform_row[yida_id] = value
+        subform_rows.append(subform_row)
+
+    if subform_rows:
+        form_data[SUBFORM_COMPONENT_ID] = subform_rows
+
+    logger.info(
+        "reverse_transform_complete",
+        headerFields=len(form_data) - (1 if SUBFORM_COMPONENT_ID in form_data else 0),
+        entryCount=len(subform_rows),
+    )
+    return form_data
