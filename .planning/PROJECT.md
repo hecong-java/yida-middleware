@@ -27,7 +27,7 @@
 
 ### Active
 
-- [ ] 可部署至云服务器并通过宜搭连接器真实联调
+(No active requirements — all phases complete)
 
 ### Validated
 
@@ -35,6 +35,8 @@
 - [x] 多步骤链式执行引擎（支持步骤间数据传递、重试/超时、4种触发/目标组合） — Validated in Phase 06: YiDa Component Mapping (step_executor.py with ${stepN.fieldName} syntax)
 - [x] 金蝶字段目录AutoComplete与映射配置UI重构 — Validated in Phase 06: YiDa Component Mapping (two-column layout with sync button, type icons, AutoComplete)
 - [x] 步骤链可视化编辑器（拖拽排序、步骤配置、测试功能） — Validated in Phase 06: YiDa Component Mapping (Steps.tsx with @dnd-kit drag-sort)
+- [x] 7个Admin API端点（组件同步、步骤CRUD、预览/测试、金蝶字段目录） — Validated in Phase 06: Admin API Endpoints (schemes.py + dual-path sync endpoint)
+- [x] 多步骤双路径同步（多步骤执行+向后兼容旧路径） — Validated in Phase 06: Admin API Endpoints (api.py multi-step + legacy)
 
 ### Validated
 
@@ -43,6 +45,7 @@
 - [x] 异常告警机制（钉钉Webhook通知） — Validated in Phase 05: Demo (alert_service with aggregation)
 - [x] 接口配置可视化管理 — Validated in Phase 05: Demo (admin Mappings page)
 - [x] 幂等性支持（24h去重） — Validated in Phase 05: Demo (idempotency service)
+- [x] 可部署至云服务器并通过宜搭连接器真实联调 — Validated in Phase 04: Deployment & Verification (Nginx + Systemd + live test)
 
 ### Out of Scope
 
@@ -97,4 +100,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-04-27 after Phase 06 completion*
+*Last updated: 2026-04-27 — Milestone v1.0 complete, all 6 phases done*
