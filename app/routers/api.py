@@ -8,13 +8,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.api_key import verify_api_key
 from app.db.engine import get_db
-from app.db.models import Scheme, SyncLog
+from app.db.models import Scheme, SchemeStep, SyncLog
 from app.models.schemas import SyncPurchaseOrderRequest, SyncPurchaseOrderResponse
 from app.services.alert_service import send_sync_failure_alert
 from app.services.idempotency import check_idempotency, store_idempotency_response
 from app.services.kingdee_service import create_purchase_order
 from app.services.transform import build_kingdee_payload
 from app.services.yida_service import fetch_form_instances
+from app.services.step_executor import execute_step_chain
 
 logger = structlog.get_logger("app.routers.api")
 
@@ -112,24 +113,58 @@ async def sync_purchase_order(
             userId=user_id,
         )
 
-        # Step 2: Transform to Kingdee payload.
+        # Step 2: Transform and execute.
         if request.schemeId and scheme:
-            payload = build_kingdee_payload(
-                instances,
-                header_mapping=scheme.header_mapping,
-                entry_mapping=scheme.entry_mapping,
-                constant_fields=scheme.constant_fields,
-                entry_constant_fields=scheme.entry_constant_fields,
-                entry_org_fields=scheme.entry_org_fields,
-                subform_component_id=scheme.subform_component_id,
-                entry_id_yida_field=scheme.entry_id_yida_field,
-                org_number=scheme.org_number,
+            # Check if scheme has steps (multi-step mode)
+            steps_result = await db.execute(
+                select(SchemeStep)
+                .where(SchemeStep.scheme_id == scheme.id)
+                .order_by(SchemeStep.step_order)
             )
+            steps = steps_result.scalars().all()
+
+            if steps:
+                # Multi-step execution path (D-21)
+                scheme_config = {
+                    "yida_app_type": scheme.yida_app_type,
+                    "yida_form_uuid": scheme.yida_form_uuid,
+                    "yida_system_token": scheme.yida_system_token,
+                    "yida_user_id": scheme.yida_user_id,
+                    "form_components": scheme.form_components or {},
+                }
+                # Build trigger data from fetched instances
+                trigger_data = instances[0] if instances else {}
+                chain_result = await execute_step_chain(steps, trigger_data, scheme_config)
+
+                if chain_result.get("success"):
+                    # Extract the Kingdee response from the last step
+                    last_step = chain_result["steps"][-1] if chain_result["steps"] else {}
+                    result = {
+                        "success": True,
+                        "data": last_step.get("data"),
+                    }
+                else:
+                    result = {
+                        "success": False,
+                        "error": chain_result.get("error", "Multi-step execution failed"),
+                    }
+            else:
+                # Legacy single-step path (backward compat D-36)
+                payload = build_kingdee_payload(
+                    instances,
+                    header_mapping=scheme.header_mapping,
+                    entry_mapping=scheme.entry_mapping,
+                    constant_fields=scheme.constant_fields,
+                    entry_constant_fields=scheme.entry_constant_fields,
+                    entry_org_fields=scheme.entry_org_fields,
+                    subform_component_id=scheme.subform_component_id,
+                    entry_id_yida_field=scheme.entry_id_yida_field,
+                    org_number=scheme.org_number,
+                )
+                result = await create_purchase_order(payload)
         else:
             payload = build_kingdee_payload(instances)
-
-        # Step 3: Submit to Kingdee.
-        result = await create_purchase_order(payload)
+            result = await create_purchase_order(payload)
         duration_ms = int((time.monotonic() - start_time) * 1000)
 
         # Log to database.
