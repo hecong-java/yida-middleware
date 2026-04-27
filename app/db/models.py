@@ -1,7 +1,9 @@
 """SQLAlchemy ORM models for the admin management system.
 
-Defines 5 tables:
+Defines 7 tables:
 - schemes: Configuration for YiDa-to-Kingdee data sync rules
+- scheme_steps: Multi-step chain configuration per scheme
+- kingdee_field_catalog: Catalog of Kingdee purchase order fields
 - sync_logs: Audit trail of every sync operation
 - admin_users: Admin panel user accounts
 - idempotency_records: Deduplication cache for replay-safe requests
@@ -69,11 +71,16 @@ class Scheme(Base):
     subform_component_id = Column(String(100), nullable=False)
     entry_id_yida_field = Column(String(100), default="")
 
+    # YiDa component definitions (per D-03): stores form component metadata
+    # as a JSON blob for dynamic field mapping in the UI.
+    form_components = Column(JSON, default=dict)
+
     created_at = Column(DateTime, default=_utcnow)
     updated_at = Column(DateTime, default=_utcnow, onupdate=_utcnow)
 
-    # Relationship
+    # Relationships
     sync_logs = relationship("SyncLog", back_populates="scheme", lazy="selectin")
+    steps = relationship("SchemeStep", back_populates="scheme", lazy="selectin", cascade="all, delete-orphan")
 
 
 class SyncLog(Base):
@@ -137,3 +144,58 @@ class AlertConfig(Base):
     aggregation_window_minutes = Column(Integer, default=5)
     enabled = Column(Boolean, default=False)
     updated_at = Column(DateTime, default=_utcnow)
+
+
+class SchemeStep(Base):
+    """Multi-step chain configuration per scheme.
+
+    Per D-21, D-35: each scheme can have multiple steps defining a
+    data flow chain (e.g. YiDa trigger -> Kingdee API -> YiDa writeback).
+    Existing single-step schemes are auto-migrated to one-step entries.
+    """
+
+    __tablename__ = "scheme_steps"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    scheme_id = Column(String(36), ForeignKey("schemes.id"), nullable=False, index=True)
+    step_order = Column(Integer, nullable=False, default=1)
+    name = Column(String(100), default="")
+    # Trigger type: "yida_trigger" | "kingdee_webhook" | "kingdee_query" | "yida_query"
+    trigger_type = Column(String(50), nullable=False, default="yida_trigger")
+    # Target type: "kingdee_api" | "yida_writeback"
+    target_type = Column(String(50), nullable=False, default="kingdee_api")
+    target_api_path = Column(String(200), default="")
+    # Field mappings: {kingdee_field: yida_component_id}
+    field_mapping = Column(JSON, default=dict)
+    # Response fields to extract: {output_name: jsonpath_or_field}
+    response_mapping = Column(JSON, default=dict)
+    constant_fields = Column(JSON, default=dict)
+    retry_count = Column(Integer, default=3)
+    timeout_seconds = Column(Integer, default=30)
+    subform_component_id = Column(String(100), default="")
+    entry_id_yida_field = Column(String(100), default="")
+    created_at = Column(DateTime, default=_utcnow)
+    updated_at = Column(DateTime, default=_utcnow, onupdate=_utcnow)
+
+    scheme = relationship("Scheme", back_populates="steps")
+
+
+class KingdeeFieldCatalog(Base):
+    """Catalog of Kingdee purchase order fields with metadata.
+
+    Per D-12, D-13: seeded from the hardcoded maps in transform.py,
+    provides field metadata (label, type, required, constant, default)
+    for the admin UI field mapping interface.
+    """
+
+    __tablename__ = "kingdee_field_catalog"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    field_name = Column(String(200), nullable=False, unique=True)
+    label = Column(String(200), default="")
+    category = Column(String(20), nullable=False)  # "header" or "entry"
+    field_type = Column(String(50), default="String")  # String, Date, Decimal, Boolean
+    is_required = Column(Boolean, default=False)
+    is_constant = Column(Boolean, default=False)
+    default_value = Column(String(200), default="")
+    description = Column(Text, default="")
