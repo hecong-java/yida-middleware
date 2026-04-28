@@ -1,7 +1,7 @@
-"""Kingdee K3 Cloud purchase order creation service.
+"""Generic Kingdee K3 Cloud API service.
 
-Calls Kingdee pm/pm_purorderbill/add API with proper headers.
-Implements 401 retry pattern with force_refresh.
+Provides call_kingdee_api() — a unified function for all Kingdee API calls
+with configurable paths, token retry, and structured response handling.
 """
 
 import httpx
@@ -12,64 +12,84 @@ from app.core.config import settings
 
 logger = structlog.get_logger("app.services.kingdee")
 
-KINGDEE_PURCHASE_ORDER_URL = (
-    f"{settings.KINGDEE_HOST}/kapi/v2/pm/pm_purorderbill/add"
-)
+# Token-related error substrings returned by Kingdee in HTTP 200 body
+_TOKEN_EXPIRED_MARKERS = ("token已过期", "AccessToken认证不通过", "token is expired", "access_token invalid")
 
 
-async def create_purchase_order(payload: dict) -> dict:
-    """Submit a purchase order to Kingdee K3 Cloud.
+def _is_token_expired_error(data: dict | str) -> bool:
+    """Check if Kingdee response body indicates an expired/invalid token."""
+    msg = data if isinstance(data, str) else str(data)
+    return any(marker in msg for marker in _TOKEN_EXPIRED_MARKERS)
 
-    Per D-10: if Kingdee returns 401, force-refresh the token and retry once.
-    Per D-11: for non-401 errors, return the Kingdee error message directly.
 
-    Args:
-        payload: The full Kingdee purchase order payload dict.
-
-    Returns:
-        Dict with ``{"success": True/False, "data": ..., "error": ...}``.
-
-    Raises:
-        httpx.HTTPStatusError: If the HTTP request fails after retry.
-    """
-    token = await kingdee_token_manager.get_token()
-
-    headers = {
+def _build_headers(token: str) -> dict:
+    """Build common Kingdee API request headers."""
+    return {
         "accesstoken": token,
         "X-KDApi-AppID": "NEIBU",
         "x-acgw-identity": settings.KINGDEE_IDENTITY,
         "Content-Type": "application/json",
     }
 
-    logger.info("kingdee_purchase_order_request")
 
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        response = await client.post(
-            KINGDEE_PURCHASE_ORDER_URL, headers=headers, json=payload
-        )
+async def call_kingdee_api(
+    api_path: str,
+    payload: dict,
+    method: str = "POST",
+    extra_headers: dict | None = None,
+    timeout: int = 30,
+) -> dict:
+    """Generic Kingdee API caller with token retry.
 
-        # Per D-10: 401 triggers force_refresh + single retry.
-        if response.status_code == 401:
-            logger.warning("kingdee_401_retry", action="force_refresh")
+    Args:
+        api_path: Relative API path (e.g. "pm/pm_purorderbill/add-YIDA").
+                  Leading slashes are stripped automatically.
+        payload: JSON request body.
+        method: HTTP method, default "POST".
+        extra_headers: Additional headers to merge into common headers.
+        timeout: Request timeout in seconds, default 30.
+
+    Returns:
+        Unified dict {success: bool, data: Any, error: str|None, status_code: int}.
+    """
+    token = await kingdee_token_manager.get_token()
+    headers = _build_headers(token)
+    if extra_headers:
+        headers.update(extra_headers)
+
+    # Strip leading slash, concatenate with prefix
+    clean_path = api_path.lstrip("/")
+    url = f"{settings.KINGDEE_HOST}{settings.KINGDEE_API_PREFIX}{clean_path}"
+
+    logger.info("kingdee_api_call", url=url, method=method, path=api_path)
+
+    async with httpx.AsyncClient(timeout=float(timeout)) as client:
+        response = await client.request(method, url, headers=headers, json=payload)
+
+        # Token retry logic
+        need_retry = response.status_code == 401
+        if not need_retry and response.status_code == 200:
+            data = response.json()
+            if _is_token_expired_error(data):
+                need_retry = True
+
+        if need_retry:
+            logger.warning("kingdee_token_expired_retry", action="force_refresh")
             new_token = await kingdee_token_manager.force_refresh()
             headers["accesstoken"] = new_token
-            response = await client.post(
-                KINGDEE_PURCHASE_ORDER_URL, headers=headers, json=payload
-            )
+            response = await client.request(method, url, headers=headers, json=payload)
 
-    # Per D-11: for non-200 responses, return error.
+    # Log full URL in result
     if response.status_code != 200:
-        error_msg = f"Kingdee API HTTP {response.status_code}: {response.text}"
-        logger.error("kingdee_api_error", status=response.status_code)
-        return {"success": False, "error": error_msg, "data": None}
+        error_msg = f"HTTP {response.status_code}: {response.text}"
+        logger.error("kingdee_api_error", url=url, status=response.status_code)
+        return {"success": False, "error": error_msg, "data": None, "status_code": response.status_code}
 
     data = response.json()
-
-    # Kingdee response format: {"status": true/false, ...}
     if data.get("status") is True:
-        logger.info("kingdee_purchase_order_success")
-        return {"success": True, "data": data, "error": None}
+        logger.info("kingdee_api_success", url=url)
+        return {"success": True, "data": data, "error": None, "status_code": 200}
     else:
-        error_msg = data.get("message", data.get("msg", str(data)))
-        logger.error("kingdee_purchase_order_failed", error=error_msg)
-        return {"success": False, "error": str(error_msg), "data": data}
+        error_msg = str(data.get("message", data.get("msg", str(data))))
+        logger.error("kingdee_api_failed", url=url, error=error_msg)
+        return {"success": False, "error": error_msg, "data": data, "status_code": 200}

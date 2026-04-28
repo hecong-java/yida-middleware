@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     KINGDEE_APP_ID: str
     KINGDEE_APP_SECRET: str
     KINGDEE_IDENTITY: str
+    KINGDEE_API_PREFIX: str = "/kapi/v2/lyw8/"
 
     # --- DingTalk / YiDa ---
     DINGTALK_APP_KEY: str
