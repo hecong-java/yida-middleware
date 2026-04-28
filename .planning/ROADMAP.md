@@ -16,6 +16,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [ ] **Phase 2: Authentication Layer** - Kingdee token lifecycle, DingTalk token, API Key inbound auth
 - [ ] **Phase 3: Data Flow Engine** - YiDa query, field mapping, Kingdee submission, API endpoint
 - [ ] **Phase 4: Deployment & Verification** - Uvicorn, Systemd, Nginx, HTTPS, live integration test
+- [ ] **Phase 7: Configurable Kingdee API Paths** - Make target_api_path usable, configurable per-step API paths
 
 ## Phase Details
 
@@ -82,7 +83,7 @@ Plans:
 ## Progress
 
 **Execution Order:**
-Phases execute in numeric order: 1 -> 2 -> 3 -> 4 -> 5 -> 6
+Phases execute in numeric order: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
@@ -92,6 +93,7 @@ Phases execute in numeric order: 1 -> 2 -> 3 -> 4 -> 5 -> 6
 | 4. Deployment & Verification | 2/2 | Complete | 2026-04-23 |
 | 5. Admin Management System | 7/7 | Complete | 2026-04-25 |
 | 6. 宜搭表单组件定义查询与字段映射增强 | 7/7 | Complete | 2026-04-27 |
+| 7. Configurable Kingdee API Paths | 0/6 | Planned | — |
 
 ### Phase 5: Admin Management System
 
@@ -124,3 +126,18 @@ Plans:
 - [x] 06-05-PLAN.md -- Frontend mapping refactor: two-column layout, sync button, type icons, AutoComplete for Kingdee fields
 - [x] 06-06-PLAN.md -- Frontend step editor: drag-sort chain editor, step config forms, test modal, route + scheme list link
 - [x] 06-07-PLAN.md -- Integration verification: full backend/frontend build check, backward compatibility validation
+
+### Phase 7: Configurable Kingdee API Paths
+
+**Goal:** Make `target_api_path` in SchemeStep actually used by the execution pipeline. Replace hardcoded Kingdee API URLs with configurable per-step paths. Move all Kingdee-related fields from Scheme to SchemeStep. Remove auto-writeback logic. Update frontend accordingly.
+**Requirements:** REQ-7.1, REQ-7.2
+**Depends on:** Phase 6
+**Plans:** 6 plans
+
+Plans:
+- [ ] 07-01-PLAN.md -- Backend foundation: config KINGDEE_API_PREFIX + kingdee_service call_kingdee_api refactor
+- [ ] 07-02-PLAN.md -- Database layer: Scheme model simplification, SchemeStep extension, Alembic migration
+- [ ] 07-03-PLAN.md -- Execution pipeline: step_executor, webhook_service, transform use call_kingdee_api with target_api_path
+- [ ] 07-04-PLAN.md -- Admin API + sync endpoint: scheme CRUD simplification, step field extension, sync endpoint cleanup
+- [ ] 07-05-PLAN.md -- Frontend simplification: Create.tsx, List.tsx, Mappings.tsx redirect
+- [ ] 07-06-PLAN.md -- Frontend step editor: Steps.tsx 4 new fields, API config section, validation
