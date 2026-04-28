@@ -35,8 +35,7 @@ def _utcnow() -> datetime:
 class Scheme(Base):
     """A sync scheme defines how YiDa form data maps to a Kingdee API call.
 
-    Per D-14: centralized scheme model combining basic info, YiDa config,
-    Kingdee config, and field mappings (header + entry + subform).
+    Scheme stores YiDa configuration only. Kingdee config lives in SchemeStep.
     """
 
     __tablename__ = "schemes"
@@ -52,26 +51,11 @@ class Scheme(Base):
     yida_system_token = Column(String(200), nullable=False)
     yida_user_id = Column(String(100), nullable=False)
 
-    # Kingdee configuration
-    kingdee_api_path = Column(String(200), default="pm/pm_purorderbill/add")
-    org_number = Column(String(50), nullable=False)
-
-    # Field mappings: kingdee_field -> yida_component_id
-    header_mapping = Column(JSON, nullable=False)
-    entry_mapping = Column(JSON, nullable=False)
-
-    # Constant fields injected into every request
-    constant_fields = Column(JSON, default=dict)
-    entry_constant_fields = Column(JSON, default=dict)
-
-    # Entry fields that copy the header org_number value
-    entry_org_fields = Column(JSON, default=list)
-
     # Subform / entry identification
     subform_component_id = Column(String(100), nullable=False)
     entry_id_yida_field = Column(String(100), default="")
 
-    # YiDa component definitions (per D-03): stores form component metadata
+    # YiDa component definitions: stores form component metadata
     # as a JSON blob for dynamic field mapping in the UI.
     form_components = Column(JSON, default=dict)
 
@@ -170,6 +154,10 @@ class SchemeStep(Base):
     # Response fields to extract: {output_name: jsonpath_or_field}
     response_mapping = Column(JSON, default=dict)
     constant_fields = Column(JSON, default=dict)
+    entry_constant_fields = Column(JSON, default=dict)    # D-19
+    entry_org_fields = Column(JSON, default=dict)         # D-20
+    extra_headers = Column(JSON, default=dict)             # D-21
+    http_method = Column(String(10), default="POST")       # D-22
     retry_count = Column(Integer, default=3)
     timeout_seconds = Column(Integer, default=30)
     subform_component_id = Column(String(100), default="")
