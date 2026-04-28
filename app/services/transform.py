@@ -220,11 +220,10 @@ def convert_by_type(value, component_type: str):
 
 def build_kingdee_payload(
     instances: list[dict],
-    header_mapping: dict[str, str] | None = None,
-    entry_mapping: dict[str, str] | None = None,
+    field_mapping: dict[str, str] | None = None,
     constant_fields: dict | None = None,
     entry_constant_fields: dict | None = None,
-    entry_org_fields: list[str] | None = None,
+    entry_org_fields: list[str] | dict | None = None,
     subform_component_id: str | None = None,
     entry_id_yida_field: str | None = None,
     org_number: str | None = None,
@@ -241,8 +240,7 @@ def build_kingdee_payload(
         raise ValueError("No form instances provided")
 
     # Resolve parameters to module-level constants as defaults.
-    _header_map = header_mapping if header_mapping is not None else YIDA_TO_KINGDEE_HEADER_MAP
-    _entry_map = entry_mapping if entry_mapping is not None else YIDA_TO_KINGDEE_ENTRY_MAP
+    _field_map = field_mapping if field_mapping is not None else YIDA_TO_KINGDEE_HEADER_MAP
     _constants = constant_fields if constant_fields is not None else _CONSTANT_FIELDS
     _entry_constants = entry_constant_fields if entry_constant_fields is not None else _ENTRY_CONSTANT_FIELDS
     _entry_orgs = entry_org_fields if entry_org_fields is not None else _ENTRY_ORG_FIELDS
@@ -252,15 +250,14 @@ def build_kingdee_payload(
     # Validate required fields.
     _validate_required_fields(
         instances,
-        header_mapping=_header_map,
-        entry_mapping=_entry_map,
+        field_mapping=_field_map,
         subform_component_id=_subform_id,
     )
 
     # Extract header from first instance.
     first_form_data = instances[0].get("formData", {})
     header = {}
-    for kingdee_field, mapping_value in _header_map.items():
+    for kingdee_field, mapping_value in _field_map.items():
         yida_component_id = _yida_id(mapping_value)
         raw_value = first_form_data.get(yida_component_id, "")
         # Skip optional fields when empty.
@@ -288,13 +285,13 @@ def build_kingdee_payload(
                 # Skip rows where all required entry fields are empty.
                 has_any_data = any(
                     subform_row.get(_yida_id(mv))
-                    for _, mv in _entry_map.items()
+                    for _, mv in _field_map.items()
                     if _is_required(mv)
                 )
                 if not has_any_data:
                     continue
                 entry = _build_entry(
-                    subform_row, _entry_map, _entry_constants, _entry_orgs, org_number_value
+                    subform_row, _field_map, _entry_constants, _entry_orgs, org_number_value
                 )
                 # Copy deliverdate from header biztime if not in subform.
                 deliverdate = entry.get("deliverdate", "")
@@ -306,7 +303,7 @@ def build_kingdee_payload(
         for instance in instances:
             form_data = instance.get("formData", {})
             entry = _build_entry(
-                form_data, _entry_map, _entry_constants, _entry_orgs, org_number_value
+                form_data, _field_map, _entry_constants, _entry_orgs, org_number_value
             )
             billentry.append(entry)
 
@@ -314,7 +311,7 @@ def build_kingdee_payload(
 
     logger.info(
         "kingdee_payload_built",
-        headerFields=list(_header_map.keys()),
+        headerFields=list(_field_map.keys()),
         entryCount=len(billentry),
         subformMode=bool(_subform_id),
     )
@@ -326,7 +323,7 @@ def _build_entry(
     form_data: dict,
     entry_map: dict,
     entry_constants: dict,
-    entry_org_fields: list[str],
+    entry_org_fields: list[str] | dict,
     org_number_value: str,
 ) -> dict:
     """Build a single billentry row from form data."""
@@ -348,21 +345,24 @@ def _build_entry(
     entry.update(entry_constants)
 
     # Set entry org fields from org_number.
-    for org_field in entry_org_fields:
-        entry[org_field] = org_number_value
+    # Supports both list format (old) and dict format (new step-level config).
+    if isinstance(entry_org_fields, dict):
+        for org_field in entry_org_fields.keys():
+            entry[org_field] = org_number_value
+    else:
+        for org_field in entry_org_fields:
+            entry[org_field] = org_number_value
 
     return entry
 
 
 def _validate_required_fields(
     instances: list[dict],
-    header_mapping: dict | None = None,
-    entry_mapping: dict | None = None,
+    field_mapping: dict | None = None,
     subform_component_id: str | None = None,
 ) -> None:
     """Validate that required mapped fields exist and are non-empty."""
-    _header_map = header_mapping if header_mapping is not None else YIDA_TO_KINGDEE_HEADER_MAP
-    _entry_map = entry_mapping if entry_mapping is not None else YIDA_TO_KINGDEE_ENTRY_MAP
+    _field_map = field_mapping if field_mapping is not None else YIDA_TO_KINGDEE_HEADER_MAP
     _subform_id = subform_component_id if subform_component_id is not None else SUBFORM_COMPONENT_ID
     errors: list[str] = []
 
@@ -370,7 +370,7 @@ def _validate_required_fields(
         form_data = instance.get("formData", {})
 
         # Validate required header fields.
-        for kingdee_field, mapping_value in _header_map.items():
+        for kingdee_field, mapping_value in _field_map.items():
             if not _is_required(mapping_value):
                 continue
             component_id = _yida_id(mapping_value)
@@ -389,16 +389,14 @@ def _validate_required_fields(
                         f"Instance {idx}: subform '{_subform_id}' is empty"
                     )
                 for row_idx, subform_row in enumerate(subform_data):
-                    # Skip rows where all required entry fields are empty
-                    # (e.g. garbage rows from a previous bad writeback).
                     has_any_data = any(
                         subform_row.get(_yida_id(mv))
-                        for _, mv in _entry_map.items()
+                        for _, mv in _field_map.items()
                         if _is_required(mv)
                     )
                     if not has_any_data:
                         continue
-                    for kingdee_field, mapping_value in _entry_map.items():
+                    for kingdee_field, mapping_value in _field_map.items():
                         if not _is_required(mapping_value):
                             continue
                         component_id = _yida_id(mapping_value)
@@ -408,7 +406,7 @@ def _validate_required_fields(
                                 f"Instance {idx} subform row {row_idx}: missing or empty field '{component_id}'"
                             )
         else:
-            for kingdee_field, mapping_value in _entry_map.items():
+            for kingdee_field, mapping_value in _field_map.items():
                 if not _is_required(mapping_value):
                     continue
                 component_id = _yida_id(mapping_value)

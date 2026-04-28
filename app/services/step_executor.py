@@ -163,7 +163,7 @@ async def execute_single_step(
         Dict with 'success', 'data'/'error' keys.
     """
     from app.services.transform import build_kingdee_payload, reverse_transform_to_yida, convert_by_type
-    from app.services.kingdee_service import create_purchase_order, query_purchase_order
+    from app.services.kingdee_service import call_kingdee_api
     from app.services.yida_service import (
         writeback_kingdee_changes, fetch_form_instances, update_form_instance,
     )
@@ -174,6 +174,19 @@ async def execute_single_step(
 
     trigger_type = step.trigger_type
     target_type = step.target_type
+
+    # Validate target_api_path for Kingdee API calls (D-02)
+    needs_api_path = (
+        (trigger_type == "yida_trigger" and target_type == "kingdee_api") or
+        (trigger_type == "yida_query" and target_type == "kingdee_api") or
+        (trigger_type == "kingdee_webhook" and target_type == "kingdee_api") or
+        (trigger_type == "kingdee_query" and target_type == "kingdee_api")
+    )
+    if needs_api_path and not step.target_api_path:
+        return {
+            "success": False,
+            "error": f"步骤 '{step.name}' 缺少 target_api_path 配置，请在方案管理中设置"
+        }
 
     # Build component type map for type-aware conversion (D-16)
     sc = scheme_config or {}
@@ -221,9 +234,30 @@ async def execute_single_step(
                     billentry.append(entry)
                 payload["data"][0]["billentry"] = billentry
 
+            # D-19, D-20: Apply entry-level constants and org fields
+            if step.entry_constant_fields:
+                resolved_entry_constants = resolve_mapping(step.entry_constant_fields or {}, context)
+                for entry in billentry:
+                    entry.update(resolved_entry_constants)
+
+            if step.entry_org_fields:
+                # entry_org_fields maps entry field names to org_number source
+                org_number_value = resolved_constants.get("org_number", "")
+                for entry in billentry:
+                    for org_field in (step.entry_org_fields or {}).keys():
+                        entry[org_field] = org_number_value
+
             if dry_run:
                 return {"success": True, "data": payload, "dry_run": True}
-            result = await create_purchase_order(payload)
+
+            # D-24, D-27: Use call_kingdee_api with step.target_api_path
+            result = await call_kingdee_api(
+                api_path=step.target_api_path,
+                payload=payload,
+                method=step.http_method or "POST",
+                extra_headers=step.extra_headers,
+                timeout=step.timeout_seconds or 30,
+            )
             return {"success": result.get("success", False), "data": result.get("data"), "error": result.get("error")}
 
         elif trigger_type == "kingdee_webhook" and target_type == "yida_writeback":
@@ -231,10 +265,20 @@ async def execute_single_step(
             billno = trigger_data.get("billno", "")
             order_id = trigger_data.get("id", "")
 
-            # Query Kingdee for full data
+            # D-04: Query Kingdee using step.target_api_path
             query_result = None
             if billno:
-                query_result = await query_purchase_order(billno)
+                query_payload = {"data": {"billno": billno}, "pageNo": 1, "pageSize": 10}
+                query_result_raw = await call_kingdee_api(
+                    api_path=step.target_api_path,
+                    payload=query_payload,
+                    method=step.http_method or "POST",
+                    extra_headers=step.extra_headers,
+                    timeout=step.timeout_seconds or 30,
+                )
+                if query_result_raw.get("success"):
+                    query_data = query_result_raw.get("data", {}).get("data")
+                    query_result = query_data if query_data else None
 
             if query_result and query_result.get("rows"):
                 rows = query_result["rows"]
@@ -257,7 +301,18 @@ async def execute_single_step(
             if not billno:
                 return {"success": False, "error": "No billno provided for Kingdee query"}
 
-            query_result = await query_purchase_order(billno)
+            query_payload = {"data": {"billno": billno}, "pageNo": 1, "pageSize": 10}
+            query_result_raw = await call_kingdee_api(
+                api_path=step.target_api_path,
+                payload=query_payload,
+                method=step.http_method or "POST",
+                extra_headers=step.extra_headers,
+                timeout=step.timeout_seconds or 30,
+            )
+            query_result = None
+            if query_result_raw.get("success"):
+                query_data = query_result_raw.get("data", {}).get("data")
+                query_result = query_data if query_data else None
             if query_result and query_result.get("rows"):
                 rows = query_result["rows"]
                 form_data = reverse_transform_to_yida(rows[0])
@@ -300,14 +355,13 @@ async def execute_single_step(
             # build_kingdee_payload which takes instances + mappings directly.
             payload = build_kingdee_payload(
                 instances,
-                header_mapping=resolved_mapping,
+                field_mapping=resolved_mapping,
                 constant_fields=resolved_constants,
                 subform_component_id=step.subform_component_id,
                 entry_id_yida_field=step.entry_id_yida_field,
             )
 
             # Apply type-aware conversion to the built payload fields
-            # where the mapping value is a yida component ID (not a constant)
             if type_map and payload.get("data"):
                 for data_item in payload["data"]:
                     for kingdee_field, yida_source in resolved_mapping.items():
@@ -315,7 +369,6 @@ async def execute_single_step(
                             raw_val = data_item[kingdee_field]
                             comp_type = type_map[yida_source]
                             data_item[kingdee_field] = convert_by_type(raw_val, comp_type)
-                    # Also convert billentry fields
                     for entry_row in data_item.get("billentry", []):
                         for kingdee_field, yida_source in resolved_mapping.items():
                             if kingdee_field in entry_row and yida_source in type_map:
@@ -323,9 +376,27 @@ async def execute_single_step(
                                 comp_type = type_map[yida_source]
                                 entry_row[kingdee_field] = convert_by_type(raw_val, comp_type)
 
+            # D-19, D-20: Apply entry-level constants and org fields
+            if step.entry_constant_fields or step.entry_org_fields:
+                org_number_value = resolved_constants.get("org_number", "")
+                for data_item in payload.get("data", []):
+                    for entry_row in data_item.get("billentry", []):
+                        if step.entry_constant_fields:
+                            resolved_ec = resolve_mapping(step.entry_constant_fields or {}, context)
+                            entry_row.update(resolved_ec)
+                        if step.entry_org_fields:
+                            for org_field in (step.entry_org_fields or {}).keys():
+                                entry_row[org_field] = org_number_value
+
             if dry_run:
                 return {"success": True, "data": payload, "dry_run": True}
-            result = await create_purchase_order(payload)
+            result = await call_kingdee_api(
+                api_path=step.target_api_path,
+                payload=payload,
+                method=step.http_method or "POST",
+                extra_headers=step.extra_headers,
+                timeout=step.timeout_seconds or 30,
+            )
             return {"success": result.get("success", False), "data": result.get("data"), "error": result.get("error")}
 
         else:
