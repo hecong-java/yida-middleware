@@ -13,8 +13,7 @@ from app.db.models import Scheme, SchemeStep, SyncLog
 from app.models.schemas import SyncPurchaseOrderRequest, SyncPurchaseOrderResponse
 from app.services.alert_service import send_sync_failure_alert
 from app.services.idempotency import check_idempotency, store_idempotency_response
-from app.services.kingdee_service import create_purchase_order
-from app.services.transform import build_kingdee_payload
+from app.services.kingdee_service import call_kingdee_api
 from app.services.yida_service import fetch_form_instances
 from app.services.step_executor import execute_step_chain
 
@@ -150,75 +149,18 @@ async def sync_purchase_order(
                         "error": chain_result.get("error", "Multi-step execution failed"),
                     }
             else:
-                # Legacy single-step path (backward compat D-36)
-                payload = build_kingdee_payload(
-                    instances,
-                    header_mapping=scheme.header_mapping,
-                    entry_mapping=scheme.entry_mapping,
-                    constant_fields=scheme.constant_fields,
-                    entry_constant_fields=scheme.entry_constant_fields,
-                    entry_org_fields=scheme.entry_org_fields,
-                    subform_component_id=scheme.subform_component_id,
-                    entry_id_yida_field=scheme.entry_id_yida_field,
-                    org_number=scheme.org_number,
-                )
-                result = await create_purchase_order(payload)
+                # D-37: No steps configured -- error
+                result = {
+                    "success": False,
+                    "error": "方案没有配置步骤，请先在方案管理中添加步骤",
+                }
         else:
-            payload = build_kingdee_payload(instances)
-            result = await create_purchase_order(payload)
+            # D-37: Must provide schemeId
+            return SyncPurchaseOrderResponse(
+                success=False,
+                error="必须提供 schemeId 参数",
+            )
 
-        # Step 4: On success, query Kingdee for full details and write back to YiDa.
-        if result["success"]:
-            try:
-                from app.services.kingdee_service import query_purchase_order_by_id
-                from app.services.transform import reverse_transform_to_yida
-                from app.services.yida_service import writeback_kingdee_changes
-
-                # Extract Kingdee order ID from creation response.
-                kd_data = result.get("data", {}).get("data", {})
-                kd_results = kd_data.get("result", []) if isinstance(kd_data, dict) else []
-                order_id = kd_results[0].get("id", "") if kd_results else ""
-
-                # Extract billno: from payload (legacy path) or from chain result data (multi-step path)
-                if request.schemeId and scheme and steps:
-                    chain_data = chain_result.get("steps", [{}])[-1].get("data", {}) if chain_result.get("steps") else {}
-                    billno = chain_data.get("data", {}).get("billno", "") if isinstance(chain_data, dict) else ""
-                else:
-                    billno = payload.get("data", [{}])[0].get("billno", "") if payload.get("data") else ""
-                # Prefer billno query — the YIDA_CGDD_CX endpoint requires billno.
-                # Fall back to id query if billno is unavailable.
-                if billno:
-                    from app.services.kingdee_service import query_purchase_order
-                    query_result = await query_purchase_order(billno)
-                elif order_id:
-                    query_result = await query_purchase_order_by_id(order_id)
-                else:
-                    query_result = None
-
-                if query_result:
-                    rows = query_result.get("rows", [])
-                    if rows:
-                        yida_form_data = reverse_transform_to_yida(rows[0])
-                        # Use formInstanceId from the original sync request
-                        # for direct PUT update (serialNumberField cannot be searched).
-                        primary_instance_id = instance_ids[0] if instance_ids else None
-                        wb_result = await writeback_kingdee_changes(
-                            billno=billno or rows[0].get("billno", ""),
-                            form_data=yida_form_data,
-                            appType=app_type,
-                            formUuid=form_uuid,
-                            systemToken=system_token,
-                            userId=user_id,
-                            formInstanceId=primary_instance_id,
-                        )
-                        logger.info("writeback_result", success=wb_result.get("success"))
-                    else:
-                        logger.warning("writeback_no_rows", order_id=order_id, billno=billno)
-                else:
-                    logger.warning("writeback_query_empty", order_id=order_id, billno=billno)
-            except Exception as wb_exc:
-                # Writeback failure should not fail the overall sync.
-                logger.warning("writeback_failed", error=str(wb_exc))
         duration_ms = int((time.monotonic() - start_time) * 1000)
 
         # Log to database.

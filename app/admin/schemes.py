@@ -35,13 +35,6 @@ class SchemeCreate(BaseModel):
     yida_form_uuid: str
     yida_system_token: str
     yida_user_id: str
-    kingdee_api_path: str = "pm/pm_purorderbill/add"
-    org_number: str
-    header_mapping: dict = Field(default_factory=dict)
-    entry_mapping: dict = Field(default_factory=dict)
-    constant_fields: dict = Field(default_factory=dict)
-    entry_constant_fields: dict = Field(default_factory=dict)
-    entry_org_fields: list = Field(default_factory=list)
     subform_component_id: str = ""
     entry_id_yida_field: str = ""
 
@@ -54,22 +47,8 @@ class SchemeUpdate(BaseModel):
     yida_form_uuid: str | None = None
     yida_system_token: str | None = None
     yida_user_id: str | None = None
-    kingdee_api_path: str | None = None
-    org_number: str | None = None
-    header_mapping: dict | None = None
-    entry_mapping: dict | None = None
-    constant_fields: dict | None = None
-    entry_constant_fields: dict | None = None
-    entry_org_fields: list | None = None
     subform_component_id: str | None = None
     entry_id_yida_field: str | None = None
-
-
-class MappingUpdate(BaseModel):
-    header_mapping: dict
-    entry_mapping: dict
-    subform_component_id: str
-    entry_id_yida_field: str
 
 
 class StepConfig(BaseModel):
@@ -82,6 +61,10 @@ class StepConfig(BaseModel):
     field_mapping: dict = Field(default_factory=dict)
     response_mapping: dict = Field(default_factory=dict)
     constant_fields: dict = Field(default_factory=dict)
+    entry_constant_fields: dict = Field(default_factory=dict)
+    entry_org_fields: dict = Field(default_factory=dict)
+    extra_headers: dict = Field(default_factory=dict)
+    http_method: str = "POST"
     retry_count: int = 3
     timeout_seconds: int = 30
     subform_component_id: str = ""
@@ -112,13 +95,6 @@ def _scheme_to_dict(scheme: Scheme) -> dict:
         "yida_form_uuid": scheme.yida_form_uuid,
         "yida_system_token": scheme.yida_system_token,
         "yida_user_id": scheme.yida_user_id,
-        "kingdee_api_path": scheme.kingdee_api_path,
-        "org_number": scheme.org_number,
-        "header_mapping": scheme.header_mapping,
-        "entry_mapping": scheme.entry_mapping,
-        "constant_fields": scheme.constant_fields,
-        "entry_constant_fields": scheme.entry_constant_fields,
-        "entry_org_fields": scheme.entry_org_fields,
         "subform_component_id": scheme.subform_component_id,
         "entry_id_yida_field": scheme.entry_id_yida_field,
         "form_components": scheme.form_components or {},
@@ -223,62 +199,6 @@ async def delete_scheme(
 
     await db.delete(scheme)
     return {"success": True}
-
-
-@schemes_router.get("/schemes/{scheme_id}/mappings")
-async def get_mappings(
-    scheme_id: str,
-    payload: dict = Depends(verify_admin_token),
-    db: AsyncSession = Depends(get_db),
-):
-    """Get field mappings for a specific scheme."""
-    result = await db.execute(select(Scheme).where(Scheme.id == scheme_id))
-    scheme = result.scalar_one_or_none()
-    if scheme is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="方案不存在",
-        )
-
-    return {
-        "header_mapping": scheme.header_mapping,
-        "entry_mapping": scheme.entry_mapping,
-        "subform_component_id": scheme.subform_component_id,
-        "entry_id_yida_field": scheme.entry_id_yida_field,
-    }
-
-
-@schemes_router.put("/schemes/{scheme_id}/mappings")
-async def update_mappings(
-    scheme_id: str,
-    body: MappingUpdate,
-    payload: dict = Depends(verify_admin_token),
-    db: AsyncSession = Depends(get_db),
-):
-    """Update field mappings for a specific scheme."""
-    result = await db.execute(select(Scheme).where(Scheme.id == scheme_id))
-    scheme = result.scalar_one_or_none()
-    if scheme is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="方案不存在",
-        )
-
-    scheme.header_mapping = body.header_mapping
-    scheme.entry_mapping = body.entry_mapping
-    scheme.subform_component_id = body.subform_component_id
-    scheme.entry_id_yida_field = body.entry_id_yida_field
-    scheme.updated_at = datetime.now(timezone.utc)
-
-    await db.flush()
-    await db.refresh(scheme)
-
-    return {
-        "header_mapping": scheme.header_mapping,
-        "entry_mapping": scheme.entry_mapping,
-        "subform_component_id": scheme.subform_component_id,
-        "entry_id_yida_field": scheme.entry_id_yida_field,
-    }
 
 
 # --- Phase 6 endpoints: component sync, step management, preview/test, field catalog ---
@@ -389,6 +309,10 @@ async def get_steps(
             "field_mapping": s.field_mapping,
             "response_mapping": s.response_mapping,
             "constant_fields": s.constant_fields,
+            "entry_constant_fields": s.entry_constant_fields or {},
+            "entry_org_fields": s.entry_org_fields or {},
+            "extra_headers": s.extra_headers or {},
+            "http_method": s.http_method or "POST",
             "retry_count": s.retry_count,
             "timeout_seconds": s.timeout_seconds,
             "subform_component_id": s.subform_component_id,
@@ -438,6 +362,10 @@ async def update_steps(
             field_mapping=step_data.field_mapping,
             response_mapping=step_data.response_mapping,
             constant_fields=step_data.constant_fields,
+            entry_constant_fields=step_data.entry_constant_fields,
+            entry_org_fields=step_data.entry_org_fields,
+            extra_headers=step_data.extra_headers,
+            http_method=step_data.http_method,
             retry_count=step_data.retry_count,
             timeout_seconds=step_data.timeout_seconds,
             subform_component_id=step_data.subform_component_id,
