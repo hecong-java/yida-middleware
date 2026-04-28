@@ -11,15 +11,9 @@ import {
   Divider,
   Typography,
 } from 'antd';
-import { MinusCircleOutlined, PlusOutlined } from '@ant-design/icons';
 import { schemesApi } from '../../services/api';
 
 const { Title } = Typography;
-
-interface ConstantField {
-  key: string;
-  value: string;
-}
 
 interface SchemeFormValues {
   name: string;
@@ -28,11 +22,7 @@ interface SchemeFormValues {
   yida_form_uuid: string;
   yida_system_token: string;
   yida_user_id: string;
-  kingdee_api_path?: string;
-  org_number: string;
   is_active?: boolean;
-  constant_fields?: ConstantField[];
-  entry_constant_fields?: ConstantField[];
 }
 
 export default function SchemeCreatePage() {
@@ -54,24 +44,10 @@ export default function SchemeCreatePage() {
     try {
       const res = await schemesApi.get(schemeId);
       const data = res.data;
-      form.setFieldsValue({
-        ...data,
-        constant_fields: data.constant_fields
-          ? Object.entries(data.constant_fields).map(([key, value]) => ({
-              key,
-              value: String(value),
-            }))
-          : [],
-        entry_constant_fields: data.entry_constant_fields
-          ? Object.entries(data.entry_constant_fields).map(([key, value]) => ({
-              key,
-              value: String(value),
-            }))
-          : [],
-      });
+      form.setFieldsValue(data);
     } catch {
       message.error('操作失败，请稍后重试');
-      navigate('/admin/schemes');
+      navigate('/schemes');
     } finally {
       setPageLoading(false);
     }
@@ -80,20 +56,8 @@ export default function SchemeCreatePage() {
   const onFinish = async (values: SchemeFormValues) => {
     setLoading(true);
     try {
-      const constantFields: Record<string, string> = {};
-      (values.constant_fields || []).forEach((f) => {
-        if (f.key && f.value) constantFields[f.key] = f.value;
-      });
-
-      const entryConstantFields: Record<string, string> = {};
-      (values.entry_constant_fields || []).forEach((f) => {
-        if (f.key && f.value) entryConstantFields[f.key] = f.value;
-      });
-
       const payload: Record<string, unknown> = {
         ...values,
-        constant_fields: constantFields,
-        entry_constant_fields: entryConstantFields,
         is_active: values.is_active ?? true,
       };
 
@@ -103,7 +67,7 @@ export default function SchemeCreatePage() {
         await schemesApi.create(payload);
       }
       message.success('保存成功');
-      navigate('/admin/schemes');
+      navigate('/schemes');
     } catch {
       message.error('操作失败，请稍后重试');
     } finally {
@@ -120,7 +84,6 @@ export default function SchemeCreatePage() {
           layout="vertical"
           onFinish={onFinish}
           initialValues={{
-            kingdee_api_path: 'pm/pm_purorderbill/add',
             is_active: true,
           }}
         >
@@ -171,108 +134,13 @@ export default function SchemeCreatePage() {
             <Input placeholder="宜搭平台的用户标识" />
           </Form.Item>
 
-          {/* Section 3: Kingdee Config */}
-          <Divider orientation="horizontal">金蝶配置</Divider>
-          <Form.Item name="kingdee_api_path" label="API 路径">
-            <Input placeholder="金蝶接口路径" />
-          </Form.Item>
-          <Form.Item
-            name="org_number"
-            label="组织编号"
-            rules={[{ required: true, message: '请输入组织编号' }]}
-          >
-            <Input placeholder="金蝶组织编号" />
-          </Form.Item>
-
-          {/* Section 4: Constant Fields */}
-          <Divider orientation="horizontal">固定字段（主表）</Divider>
-          <Form.List name="constant_fields">
-            {(fields, { add, remove }) => (
-              <>
-                {fields.map(({ key, name, ...restField }) => (
-                  <Space
-                    key={key}
-                    style={{ display: 'flex', marginBottom: 8 }}
-                    align="baseline"
-                  >
-                    <Form.Item
-                      {...restField}
-                      name={[name, 'key']}
-                      rules={[{ required: true, message: '请输入字段名' }]}
-                    >
-                      <Input placeholder="字段名" style={{ width: 200 }} />
-                    </Form.Item>
-                    <Form.Item
-                      {...restField}
-                      name={[name, 'value']}
-                      rules={[{ required: true, message: '请输入字段值' }]}
-                    >
-                      <Input placeholder="字段值" style={{ width: 280 }} />
-                    </Form.Item>
-                    <MinusCircleOutlined onClick={() => remove(name)} />
-                  </Space>
-                ))}
-                <Form.Item>
-                  <Button
-                    type="dashed"
-                    onClick={() => add()}
-                    icon={<PlusOutlined />}
-                  >
-                    添加固定字段
-                  </Button>
-                </Form.Item>
-              </>
-            )}
-          </Form.List>
-
-          {/* Section 5: Entry Constant Fields */}
-          <Divider orientation="horizontal">固定字段（明细行）</Divider>
-          <Form.List name="entry_constant_fields">
-            {(fields, { add, remove }) => (
-              <>
-                {fields.map(({ key, name, ...restField }) => (
-                  <Space
-                    key={key}
-                    style={{ display: 'flex', marginBottom: 8 }}
-                    align="baseline"
-                  >
-                    <Form.Item
-                      {...restField}
-                      name={[name, 'key']}
-                      rules={[{ required: true, message: '请输入字段名' }]}
-                    >
-                      <Input placeholder="字段名" style={{ width: 200 }} />
-                    </Form.Item>
-                    <Form.Item
-                      {...restField}
-                      name={[name, 'value']}
-                      rules={[{ required: true, message: '请输入字段值' }]}
-                    >
-                      <Input placeholder="字段值" style={{ width: 280 }} />
-                    </Form.Item>
-                    <MinusCircleOutlined onClick={() => remove(name)} />
-                  </Space>
-                ))}
-                <Form.Item>
-                  <Button
-                    type="dashed"
-                    onClick={() => add()}
-                    icon={<PlusOutlined />}
-                  >
-                    添加固定字段
-                  </Button>
-                </Form.Item>
-              </>
-            )}
-          </Form.List>
-
           {/* Actions */}
           <Form.Item style={{ marginTop: 24 }}>
             <Space>
               <Button type="primary" htmlType="submit" loading={loading}>
                 保存方案
               </Button>
-              <Button onClick={() => navigate('/admin/schemes')}>取消</Button>
+              <Button onClick={() => navigate('/schemes')}>取消</Button>
             </Space>
           </Form.Item>
         </Form>

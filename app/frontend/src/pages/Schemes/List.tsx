@@ -9,7 +9,6 @@ interface Scheme {
   id: string;
   name: string;
   yida_form_uuid: string;
-  kingdee_api_path: string;
   is_active: boolean;
   updated_at: string;
 }
@@ -65,12 +64,6 @@ export default function SchemesListPage() {
       ellipsis: true,
     },
     {
-      title: '金蝶 API 路径',
-      dataIndex: 'kingdee_api_path',
-      key: 'kingdee_api_path',
-      ellipsis: true,
-    },
-    {
       title: '状态',
       dataIndex: 'is_active',
       key: 'is_active',
@@ -91,7 +84,7 @@ export default function SchemesListPage() {
     {
       title: '操作',
       key: 'actions',
-      width: 300,
+      width: 240,
       render: (_, record) => (
         <Space size="small">
           <Button
@@ -100,13 +93,6 @@ export default function SchemesListPage() {
             onClick={() => navigate(`/schemes/${record.id}/edit`)}
           >
             编辑
-          </Button>
-          <Button
-            type="link"
-            size="small"
-            onClick={() => navigate(`/schemes/${record.id}/mappings`)}
-          >
-            字段映射
           </Button>
           <Button
             type="link"
