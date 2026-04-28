@@ -93,8 +93,7 @@ Phases execute in numeric order: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7
 | 4. Deployment & Verification | 2/2 | Complete | 2026-04-23 |
 | 5. Admin Management System | 7/7 | Complete | 2026-04-25 |
 | 6. 宜搭表单组件定义查询与字段映射增强 | 7/7 | Complete | 2026-04-27 |
-| 7. Configurable Kingdee API Paths | 0/6 | Ready to execute | — |
-| 7. Configurable Kingdee API Paths | 0/6 | Planned | — |
+| 7. Configurable Kingdee API Paths | 5/6 | In progress | — |
 
 ### Phase 5: Admin Management System
 
@@ -140,5 +139,5 @@ Plans:
 - [ ] 07-02-PLAN.md -- Database layer: Scheme model simplification, SchemeStep extension, Alembic migration
 - [ ] 07-03-PLAN.md -- Execution pipeline: step_executor, webhook_service, transform use call_kingdee_api with target_api_path
 - [ ] 07-04-PLAN.md -- Admin API + sync endpoint: scheme CRUD simplification, step field extension, sync endpoint cleanup
-- [ ] 07-05-PLAN.md -- Frontend simplification: Create.tsx, List.tsx, Mappings.tsx redirect
+- [x] 07-05-PLAN.md -- Frontend simplification: Create.tsx, List.tsx, Mappings.tsx redirect
 - [ ] 07-06-PLAN.md -- Frontend step editor: Steps.tsx 4 new fields, API config section, validation
