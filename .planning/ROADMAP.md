@@ -93,6 +93,7 @@ Phases execute in numeric order: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7
 | 4. Deployment & Verification | 2/2 | Complete | 2026-04-23 |
 | 5. Admin Management System | 7/7 | Complete | 2026-04-25 |
 | 6. 宜搭表单组件定义查询与字段映射增强 | 7/7 | Complete | 2026-04-27 |
+| 7. Configurable Kingdee API Paths | 0/6 | Ready to execute | — |
 | 7. Configurable Kingdee API Paths | 0/6 | Planned | — |
 
 ### Phase 5: Admin Management System

@@ -417,22 +417,19 @@ KINGDEE_API_PREFIX: str = "/kapi/v2/lyw8/"
 | A4 | `build_kingdee_payload()` in `transform.py` is only called from `step_executor.py` (yida_query path, lines 301-307) and `api.py` (legacy path, lines 154-164). After removing legacy path, only `step_executor.py` calls it. | Architecture | If other callers exist, they need updating too |
 | A5 | The `Mappings.tsx` endpoint `GET/PUT /schemes/{id}/mappings` operates on scheme-level mappings which are being removed. These endpoints may need to be removed or adapted. | Frontend | Broken endpoints after migration |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Mappings page fate**
-   - What we know: D-09 removes `scheme.header_mapping` and `scheme.entry_mapping`. Mappings.tsx currently operates on these fields via the `/mappings` endpoints.
-   - What's unclear: Should the Mappings page be (a) removed entirely, (b) redirect to step-level mapping in Steps.tsx, or (c) adapted to work with step-level field_mapping?
-   - Recommendation: Since D-17 says `step.field_mapping` stores all mappings and the step editor already has field mapping UI, the Mappings page could be simplified or its functionality merged into Steps.tsx. The `/mappings` endpoints should be removed or deprecated.
+1. **Mappings page fate** — RESOLVED: Redirect to Steps page
+   - Decision: Mappings.tsx will redirect to `/schemes/:id/steps` via `<Navigate>` component. The `/mappings` API endpoints will be removed from schemes.py. Rationale: D-17 unifies all mappings into `step.field_mapping`, and the step editor already has `FieldMappingList` for mapping UI (per UI-SPEC.md). Implemented in Plan 05.
+   - ~~What was unclear:~~ (a) removed, (b) redirect to steps ✓, (c) adapted — rejected as unnecessary duplication.
 
-2. **build_kingdee_payload() future role**
-   - What we know: `build_kingdee_payload()` in `transform.py` has 10 parameters including `header_mapping`, `entry_mapping`, `constant_fields`, `entry_constant_fields`, `entry_org_fields`, `org_number`. Many of these are being moved to step-level.
-   - What's unclear: Should `build_kingdee_payload()` be simplified to accept a `SchemeStep` object directly, or keep the explicit parameter interface?
-   - Recommendation: Under Claude's discretion per D-context. Simplifying to accept step-level config directly would reduce parameter count.
+2. **build_kingdee_payload() future role** — RESOLVED: Simplified signature
+   - Decision: `build_kingdee_payload()` will be simplified to accept step-level parameters directly: `field_mapping`, `constant_fields`, `entry_constant_fields`, `entry_org_fields` (all from SchemeStep). The old `header_mapping`/`entry_mapping` split and `org_number` separate parameter are removed. Implemented in Plan 03 Task 1.
+   - ~~What was unclear:~~ Accept SchemeStep directly vs explicit parameters — chose explicit parameters from step attributes for clarity.
 
-3. **Webhook service step resolution**
-   - What we know: `webhook_service.py` currently has no concept of steps. It uses hardcoded `query_purchase_order()` calls. D-04 says webhook queries should also use step-configured paths.
-   - What's unclear: How does the webhook service know which step/step's `target_api_path` to use? The webhook endpoint receives raw event data from Kingdee, not a scheme/step reference.
-   - Recommendation: The webhook may need to look up schemes that have `kingdee_webhook` trigger type steps, then use those steps' `target_api_path` for the query. This is a design decision that needs confirmation.
+3. **Webhook service step resolution** — RESOLVED: Scheme lookup by webhook config
+   - Decision: `webhook_service.py` will look up schemes that have `kingdee_webhook` trigger type steps, then use those steps' `target_api_path`. For the case where no matching step is found (e.g., webhook event doesn't match any configured scheme), a module-level default query path `pm/pm_purorderbill/YIDA_CGDD_CX` is used as fallback. This is a practical exception to D-04 that applies only when no step context can be resolved. The fallback path is logged with a warning. Implemented in Plan 03 Task 2.
+   - ~~What was unclear:~~ How to resolve step without context — chose scheme lookup by trigger type + default fallback.
 
 ## Environment Availability
 
