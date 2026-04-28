@@ -66,6 +66,10 @@ interface SchemeStep {
   timeout_seconds: number;
   subform_component_id: string;
   entry_id_yida_field: string;
+  entry_constant_fields: Record<string, string>;   // D-19
+  entry_org_fields: Record<string, string>;         // D-20
+  extra_headers: Record<string, string>;             // D-21
+  http_method: string;                                // D-22
 }
 
 /** Convert Record<string, string> to Form.List array format */
@@ -224,6 +228,10 @@ export default function StepsPage() {
       timeout_seconds: 30,
       subform_component_id: '',
       entry_id_yida_field: '',
+      entry_constant_fields: {},    // D-19
+      entry_org_fields: {},          // D-20
+      extra_headers: {},              // D-21
+      http_method: 'POST',            // D-22
     };
     const updated = [...steps, newStep];
     setSteps(updated);
@@ -259,6 +267,13 @@ export default function StepsPage() {
   };
 
   const handleSave = async () => {
+    // Validate target_api_path for kingdee_api steps
+    for (const s of steps) {
+      if (s.target_type === 'kingdee_api' && !s.target_api_path.trim()) {
+        message.error(`步骤「${s.name || '未命名'}」的目标 API 路径不能为空`);
+        return;
+      }
+    }
     setSaving(true);
     try {
       await schemesApi.updateSteps(id!, {
@@ -350,16 +365,30 @@ export default function StepsPage() {
           </Form.Item>
         </Space>
 
-        {/* Target API path (conditional) */}
+        {/* API 配置 */}
+        <Divider style={{ fontSize: 13 }}>API 配置</Divider>
         {step.target_type === 'kingdee_api' && (
-          <Form.Item label="目标 API 路径">
+          <Form.Item label="目标 API 路径" required>
             <Input
               value={step.target_api_path}
               onChange={(e) => updateStep(step.id, { target_api_path: e.target.value })}
-              placeholder="例如 pm/pm_purorderbill/add"
+              placeholder=""
             />
           </Form.Item>
         )}
+        <Form.Item label="HTTP 方法">
+          <Select
+            value={step.http_method || 'POST'}
+            onChange={(val) => updateStep(step.id, { http_method: val })}
+            style={{ width: 160 }}
+          >
+            <Select.Option value="POST">POST</Select.Option>
+            <Select.Option value="GET">GET</Select.Option>
+            <Select.Option value="PUT">PUT</Select.Option>
+            <Select.Option value="PATCH">PATCH</Select.Option>
+            <Select.Option value="DELETE">DELETE</Select.Option>
+          </Select>
+        </Form.Item>
 
         {/* Field mappings */}
         <Divider style={{ fontSize: 13 }}>字段映射</Divider>
@@ -389,6 +418,48 @@ export default function StepsPage() {
           keyPlaceholder="字段名"
           valuePlaceholder="固定值"
         />
+
+        {/* 明细行固定字段 (D-19, kingdee_api only) */}
+        {step.target_type === 'kingdee_api' && (
+          <>
+            <Divider style={{ fontSize: 13 }}>明细行固定字段</Divider>
+            <FieldMappingList
+              items={recordToList(step.entry_constant_fields)}
+              onChange={(items) => updateStep(step.id, { entry_constant_fields: listToRecord(items) })}
+              keyPlaceholder="字段名"
+              valuePlaceholder="固定值"
+              addButtonText="添加固定字段"
+            />
+          </>
+        )}
+
+        {/* 组织字段映射 (D-20, kingdee_api only) */}
+        {step.target_type === 'kingdee_api' && (
+          <>
+            <Divider style={{ fontSize: 13 }}>组织字段映射</Divider>
+            <FieldMappingList
+              items={recordToList(step.entry_org_fields)}
+              onChange={(items) => updateStep(step.id, { entry_org_fields: listToRecord(items) })}
+              keyPlaceholder="明细行字段名"
+              valuePlaceholder="组织编号值来源"
+              addButtonText="添加组织字段"
+            />
+          </>
+        )}
+
+        {/* 自定义请求头 (D-21, kingdee_api only) */}
+        {step.target_type === 'kingdee_api' && (
+          <>
+            <Divider style={{ fontSize: 13 }}>自定义请求头</Divider>
+            <FieldMappingList
+              items={recordToList(step.extra_headers)}
+              onChange={(items) => updateStep(step.id, { extra_headers: listToRecord(items) })}
+              keyPlaceholder="Header 名称"
+              valuePlaceholder="Header 值"
+              addButtonText="添加请求头"
+            />
+          </>
+        )}
 
         {/* Retry and timeout */}
         <Divider style={{ fontSize: 13 }}>高级设置</Divider>
@@ -577,6 +648,7 @@ function FieldMappingList({
   valuePlaceholder = '字段值',
   keyLabel,
   valueLabel,
+  addButtonText,
 }: {
   items: { key: string; value: string }[];
   onChange: (items: { key: string; value: string }[]) => void;
@@ -584,6 +656,7 @@ function FieldMappingList({
   valuePlaceholder?: string;
   keyLabel?: string;
   valueLabel?: string;
+  addButtonText?: string;
 }) {
   const addItem = () => {
     onChange([...items, { key: '', value: '' }]);
@@ -631,7 +704,7 @@ function FieldMappingList({
           icon={<PlusOutlined />}
           size="small"
         >
-          {keyLabel ? '添加响应字段' : '添加映射'}
+          {addButtonText || (keyLabel ? '添加响应字段' : '添加映射')}
         </Button>
       </Form.Item>
     </div>
