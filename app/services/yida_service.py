@@ -22,7 +22,7 @@ YIDA_UPDATE_URL = f"{settings.YIDA_HOST}/v1.0/yida/forms/instances"
 
 YIDA_SEARCH_URL = f"{settings.YIDA_HOST}/v1.0/yida/forms/instances/search"
 
-YIDA_COMPONENTS_URL_TEMPLATE = f"{settings.YIDA_HOST}/v1.0/yida/forms/{{formUuid}}/components"
+YIDA_COMPONENTS_URL_TEMPLATE = f"{settings.YIDA_HOST}/v1.0/yida/forms/definitions/{{appType}}/{{formUuid}}"
 
 
 async def fetch_form_instances(
@@ -104,14 +104,9 @@ async def fetch_form_components(
 ) -> list[dict]:
     """Fetch form component definitions from YiDa via DingTalk OpenAPI.
 
-    Per D-01: calls GET /v1.0/yida/forms/{formUuid}/components.
-    Per D-05: single API call returns main form + subform (tableField) components.
-
-    The API response format is uncertain (documented as needing verification).
-    This function returns the raw component list for the caller to parse.
-    Handles both possible response formats:
-    - Old-style: {errcode: 0, result: [...]}
-    - New-style: {result: [...]}
+    Per updated API doc: GET /v1.0/yida/forms/definitions/{appType}/{formUuid}
+    Query params: systemToken, userId, language (optional).
+    Response: {result: [{label, componentName, fieldId, parentId}, ...]}
 
     Args:
         formUuid: YiDa form unique identifier.
@@ -120,21 +115,20 @@ async def fetch_form_components(
         userId: Operator user ID for YiDa API.
 
     Returns:
-        List of component definition dicts. Each dict is expected to have
-        fields like componentId, label, componentType, but the exact format
-        is returned as-is from the API for inspection.
+        List of component definition dicts with fields:
+        label, componentName, fieldId, parentId.
 
     Raises:
-        ValueError: If YiDa API returns an error (per D-07: block on failure).
+        ValueError: If YiDa API returns an error.
         httpx.HTTPStatusError: If the HTTP request fails.
     """
     token = await dingtalk_token_manager.get_token()
     headers = {"x-acs-dingtalk-access-token": token}
-    url = YIDA_COMPONENTS_URL_TEMPLATE.format(formUuid=formUuid)
+    url = YIDA_COMPONENTS_URL_TEMPLATE.format(appType=appType, formUuid=formUuid)
     params = {
-        "appType": appType,
         "systemToken": systemToken,
         "userId": userId,
+        "language": "zh_CN",
     }
 
     logger.info("yida_components_request", formUuid=formUuid)

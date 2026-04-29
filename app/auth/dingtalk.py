@@ -43,7 +43,6 @@ class DingTalkTokenManager:
         body = {
             "appKey": settings.DINGTALK_APP_KEY,
             "appSecret": settings.DINGTALK_APP_SECRET,
-            "grant_type": "client_credentials",
         }
         try:
             async with httpx.AsyncClient(timeout=30.0) as client:
