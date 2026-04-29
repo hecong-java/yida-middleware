@@ -108,9 +108,13 @@ async def fetch_form_components(
     Query params: systemToken, userId, language (optional).
     Response: {result: [{label, componentName, fieldId, parentId}, ...]}
 
+    Note: The appType path parameter requires the DingTalk application code
+    (e.g. APP_XXXX), NOT the form type (process/default). Falls back to
+    settings.YIDA_APP_TYPE if appType looks like a form type.
+
     Args:
         formUuid: YiDa form unique identifier.
-        appType: YiDa application type code.
+        appType: YiDa application code (e.g. APP_XXXX) or form type.
         systemToken: YiDa application system token.
         userId: Operator user ID for YiDa API.
 
@@ -124,7 +128,15 @@ async def fetch_form_components(
     """
     token = await dingtalk_token_manager.get_token()
     headers = {"x-acs-dingtalk-access-token": token}
-    url = YIDA_COMPONENTS_URL_TEMPLATE.format(appType=appType, formUuid=formUuid)
+
+    # Use actual app code from config if appType is a form type (process/default)
+    actual_app_type = appType
+    if appType in ("process", "default", ""):
+        actual_app_type = settings.YIDA_APP_TYPE
+        if not actual_app_type:
+            raise ValueError("YIDA_APP_TYPE not configured — needed for component definitions API")
+
+    url = YIDA_COMPONENTS_URL_TEMPLATE.format(appType=actual_app_type, formUuid=formUuid)
     params = {
         "systemToken": systemToken,
         "userId": userId,
