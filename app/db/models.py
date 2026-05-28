@@ -221,7 +221,7 @@ class WritebackRule(Base):
     updated_at = Column(DateTime, default=_utcnow, onupdate=_utcnow)
 
     # Relationship
-    logs = relationship("WritebackLog", back_populates="rule", lazy="selectin", cascade="all, delete-orphan")
+    logs = relationship("WritebackLog", back_populates="rule", lazy="noload", cascade="all, delete-orphan")
 
 
 class WritebackLog(Base):

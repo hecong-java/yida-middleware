@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.admin.auth import verify_admin_token
@@ -46,7 +46,7 @@ class WritebackRuleUpdate(BaseModel):
     field_mapping_json: dict | None = None
 
 
-def _writeback_rule_to_dict(rule: WritebackRule) -> dict:
+def _writeback_rule_to_dict(rule: WritebackRule, log_count: int | None = None) -> dict:
     """Serialize a WritebackRule ORM object to a response dict."""
     return {
         "id": rule.id,
@@ -60,7 +60,7 @@ def _writeback_rule_to_dict(rule: WritebackRule) -> dict:
         "field_mapping_json": rule.field_mapping_json or {},
         "component_cache_json": rule.component_cache_json or {},
         "is_active": rule.is_active,
-        "log_count": len(rule.logs) if rule.logs else 0,
+        "log_count": log_count if log_count is not None else 0,
         "created_at": rule.created_at.isoformat() if rule.created_at else None,
         "updated_at": rule.updated_at.isoformat() if rule.updated_at else None,
     }
@@ -88,11 +88,18 @@ async def list_writeback_rules(
     db: AsyncSession = Depends(get_db),
 ):
     """List all writeback rules ordered by updated_at descending."""
-    result = await db.execute(
-        select(WritebackRule).order_by(WritebackRule.updated_at.desc())
+    count_subq = (
+        select(func.count(WritebackLog.id))
+        .where(WritebackLog.rule_id == WritebackRule.id)
+        .correlate(WritebackRule)
+        .scalar_subquery()
     )
-    rules = result.scalars().all()
-    return [_writeback_rule_to_dict(r) for r in rules]
+    result = await db.execute(
+        select(WritebackRule, count_subq.label("log_count"))
+        .order_by(WritebackRule.updated_at.desc())
+    )
+    rows = result.all()
+    return [_writeback_rule_to_dict(r, log_count=lc) for r, lc in rows]
 
 
 @writeback_rules_router.post("/writeback-rules", status_code=status.HTTP_201_CREATED)
