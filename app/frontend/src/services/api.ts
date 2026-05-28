@@ -44,6 +44,8 @@ export const schemesApi = {
   create: (data: Record<string, unknown>) => api.post('/schemes', data),
   update: (id: string, data: Record<string, unknown>) => api.put(`/schemes/${id}`, data),
   delete: (id: string) => api.delete(`/schemes/${id}`),
+  updateFieldConfig: (id: string, data: Record<string, unknown>) =>
+    api.put(`/schemes/${id}`, data),
   getMappings: (id: string) => api.get(`/schemes/${id}/mappings`),
   updateMappings: (id: string, data: Record<string, unknown>) => api.put(`/schemes/${id}/mappings`, data),
   syncComponents: (id: string) => api.post(`/schemes/${id}/sync-components`),
@@ -75,6 +77,18 @@ export const alertsApi = {
   getConfig: () => api.get('/alerts/config'),
   updateConfig: (data: Record<string, unknown>) => api.put('/alerts/config', data),
   testAlert: () => api.post('/alerts/test'),
+};
+
+// WritebackRules API
+export const writebackRulesApi = {
+  list: () => api.get('/writeback-rules'),
+  get: (id: string) => api.get(`/writeback-rules/${id}`),
+  create: (data: Record<string, unknown>) => api.post('/writeback-rules', data),
+  update: (id: string, data: Record<string, unknown>) => api.put(`/writeback-rules/${id}`, data),
+  delete: (id: string) => api.delete(`/writeback-rules/${id}`),
+  getLogs: (id: string) => api.get(`/writeback-rules/${id}/logs`),
+  syncComponents: (id: string) => api.post(`/writeback-rules/${id}/sync-components`),
+  getComponents: (id: string) => api.get(`/writeback-rules/${id}/components`),
 };
 
 export default api;
