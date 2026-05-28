@@ -130,7 +130,11 @@ async def yida_writeback_webhook(
     # Step 3: Extract formInstanceId (D-02 KNOWN-OPEN)
     form_instance_id = _extract_form_instance_id(payload)
     if not form_instance_id:
-        logger.error("yida_writeback_missing_form_instance_id", payload=payload)
+        logger.error(
+            "yida_writeback_missing_form_instance_id",
+            payload_keys=list(payload.keys()),
+            event_data_keys=list((payload.get("eventData") or payload.get("data", {})).keys()),
+        )
         # Still log the failed attempt
         log_entry = WritebackLog(
             rule_id=rule.id,
