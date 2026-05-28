@@ -29,7 +29,7 @@ from app.db.base import Base
 
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 class Scheme(Base):
@@ -54,6 +54,12 @@ class Scheme(Base):
     # Subform / entry identification
     subform_component_id = Column(String(100), nullable=False)
     entry_id_yida_field = Column(String(100), default="")
+
+    # Field mappings (scheme-level, shared by all steps)
+    field_mapping = Column(JSON, default=dict)          # {kingdee_field: yida_component_id}
+    constant_fields = Column(JSON, default=dict)         # main table constant values
+    entry_constant_fields = Column(JSON, default=dict)   # entry-level constant values
+    entry_org_fields = Column(JSON, default=dict)        # entry org fields (auto-filled from org_number)
 
     # YiDa component definitions: stores form component metadata
     # as a JSON blob for dynamic field mapping in the UI.
@@ -162,6 +168,12 @@ class SchemeStep(Base):
     timeout_seconds = Column(Integer, default=30)
     subform_component_id = Column(String(100), default="")
     entry_id_yida_field = Column(String(100), default="")
+    # Webhook identifier configuration for multi-scheme routing
+    webhook_identifier_field = Column(String(100), default="")    # e.g. "billno", "salorderno"
+    webhook_identifier_aliases = Column(JSON, default=list)       # e.g. ["number", "FBillNo"]
+    # Writeback field filter: list of Yida component IDs to include in writeback.
+    # Empty/null = write all fields (backward compatible).
+    writeback_fields = Column(JSON, default=list)
     created_at = Column(DateTime, default=_utcnow)
     updated_at = Column(DateTime, default=_utcnow, onupdate=_utcnow)
 
@@ -187,3 +199,43 @@ class KingdeeFieldCatalog(Base):
     is_constant = Column(Boolean, default=False)
     default_value = Column(String(200), default="")
     description = Column(Text, default="")
+
+
+class WritebackRule(Base):
+    """Per D-07, D-08: Independent writeback rule configuration.
+    Not associated with Scheme/SchemeStep. Triggered by YiDa approval webhook."""
+
+    __tablename__ = "writeback_rules"
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    name = Column(String(100), nullable=False)
+    yida_app_type = Column(String(100), nullable=False)
+    yida_form_uuid = Column(String(200), nullable=False)
+    yida_system_token = Column(String(200), nullable=False)
+    yida_user_id = Column(String(100), nullable=False)
+    webhook_token = Column(String(36), nullable=False, unique=True, index=True)  # D-04: UUID v4
+    field_mapping_json = Column(JSON, default=dict)  # D-05: {"fieldId": "固定值"}
+    component_cache_json = Column(JSON, default=dict)  # for storing synced Yida components
+    is_active = Column(Boolean, default=True)  # D-08: logical delete
+    created_at = Column(DateTime, default=_utcnow)
+    updated_at = Column(DateTime, default=_utcnow, onupdate=_utcnow)
+
+    # Relationship
+    logs = relationship("WritebackLog", back_populates="rule", lazy="selectin", cascade="all, delete-orphan")
+
+
+class WritebackLog(Base):
+    """Per D-09: Audit log for writeback operations."""
+
+    __tablename__ = "writeback_logs"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    rule_id = Column(String(36), ForeignKey("writeback_rules.id"), nullable=False, index=True)
+    form_instance_id = Column(String(200), nullable=False)
+    updated_fields = Column(JSON)
+    api_response = Column(JSON)
+    status = Column(String(20), nullable=False, index=True)  # success / failed / error
+    triggered_at = Column(DateTime, default=_utcnow, index=True)
+
+    # Relationship
+    rule = relationship("WritebackRule", back_populates="logs")
