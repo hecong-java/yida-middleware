@@ -10,6 +10,12 @@ from app.core.logging import RequestLoggingMiddleware, setup_logging
 from app.admin.router import admin_router
 from app.routers import api, health
 
+# Webhook support -- optional until reverse_transform is fully implemented
+try:
+    from app.routers import webhook
+except ImportError:
+    webhook = None
+
 # Initialize logging before creating app (per D-08, D-10)
 setup_logging(settings.LOG_LEVEL, settings.LOG_DIR)
 
@@ -45,9 +51,13 @@ app.include_router(admin_router)
 # Existing YiDa-Kingdee sync API routes
 app.include_router(api.router)
 
-# Webhook route for Kingdee callbacks (if webhook auth module exists)
-if hasattr(api, 'webhook_router'):
-    app.include_router(api.webhook_router)
+# Webhook route for Kingdee callbacks (optional -- requires reverse_transform)
+if webhook is not None:
+    app.include_router(webhook.webhook_router)
+
+# YiDa writeback webhook (no API key auth, token-based auth in URL)
+from app.routers.yida_writeback import writeback_router as yida_writeback_router
+app.include_router(yida_writeback_router)
 
 
 # --- Static files for React admin SPA (MUST be last) ---
