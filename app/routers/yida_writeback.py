@@ -70,7 +70,7 @@ def _is_approval_agree(payload: dict) -> bool:
         or payload.get("action")
         or ""
     )
-    return event_type.lower() in ("agree", "agreeapproval", "complete", "approved")
+    return event_type.lower() in ("agree", "agreeapproval")
 
 
 @writeback_router.post("/webhook/{token}")

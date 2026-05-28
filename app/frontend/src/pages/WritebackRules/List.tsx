@@ -407,6 +407,13 @@ export default function WritebackRulesListPage() {
           placeholder="搜索规则名称"
           allowClear
           style={{ width: 300 }}
+          onSearch={(value) => {
+            if (!value) { fetchRules(); return; }
+            setRules(rules.filter((r) => r.name.includes(value)));
+          }}
+          onChange={(e) => {
+            if (!e.target.value) fetchRules();
+          }}
         />
         <Button type="primary" icon={<PlusOutlined />} onClick={handleCreate}>
           新建规则
