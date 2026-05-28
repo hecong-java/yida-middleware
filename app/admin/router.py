@@ -11,6 +11,7 @@ from app.admin.auth import auth_router
 from app.admin.dashboard import dashboard_router
 from app.admin.schemes import schemes_router
 from app.admin.sync_logs import logs_router
+from app.admin.writeback_rules import writeback_rules_router
 
 admin_router = APIRouter(prefix="/admin/api")
 
@@ -22,3 +23,4 @@ admin_router.include_router(schemes_router, tags=["schemes"])
 admin_router.include_router(logs_router, tags=["logs"])
 admin_router.include_router(dashboard_router, tags=["dashboard"])
 admin_router.include_router(alerts_router, tags=["alerts"])
+admin_router.include_router(writeback_rules_router, tags=["writeback-rules"])
