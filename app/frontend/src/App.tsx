@@ -12,12 +12,13 @@ import MappingsPage from './pages/Schemes/Mappings';
 import StepsPage from './pages/Schemes/Steps';
 import LogsPage from './pages/Logs';
 import AlertsPage from './pages/Alerts';
+import WritebackRulesListPage from './pages/WritebackRules/List';
 
 // Auth guard component for protected routes
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const token = localStorage.getItem('admin_token');
   if (!token) {
-    return <Navigate to="/admin/login" replace />;
+    return <Navigate to="/login" replace />;
   }
   return <>{children}</>;
 }
@@ -46,12 +47,13 @@ function App() {
             <Route path="schemes/:id/edit" element={<SchemeCreatePage />} />
             <Route path="schemes/:id/mappings" element={<MappingsPage />} />
             <Route path="schemes/:id/steps" element={<StepsPage />} />
+            <Route path="writeback-rules" element={<WritebackRulesListPage />} />
             <Route path="logs" element={<LogsPage />} />
             <Route path="settings/alerts" element={<AlertsPage />} />
           </Route>
 
           {/* Catch-all redirect */}
-          <Route path="*" element={<Navigate to="/admin/" replace />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
     </ConfigProvider>
