@@ -74,9 +74,12 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_index(op.f('ix_writeback_logs_triggered_at'), table_name='writeback_logs')
-    op.drop_index(op.f('ix_writeback_logs_status'), table_name='writeback_logs')
-    op.drop_index(op.f('ix_writeback_logs_rule_id'), table_name='writeback_logs')
-    op.drop_table('writeback_logs')
-    op.drop_index(op.f('ix_writeback_rules_webhook_token'), table_name='writeback_rules')
-    op.drop_table('writeback_rules')
+    conn = op.get_bind()
+    if _table_exists(conn, 'writeback_logs'):
+        op.drop_index(op.f('ix_writeback_logs_triggered_at'), table_name='writeback_logs')
+        op.drop_index(op.f('ix_writeback_logs_status'), table_name='writeback_logs')
+        op.drop_index(op.f('ix_writeback_logs_rule_id'), table_name='writeback_logs')
+        op.drop_table('writeback_logs')
+    if _table_exists(conn, 'writeback_rules'):
+        op.drop_index(op.f('ix_writeback_rules_webhook_token'), table_name='writeback_rules')
+        op.drop_table('writeback_rules')
