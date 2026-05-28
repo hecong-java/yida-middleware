@@ -95,7 +95,7 @@ Phases execute in numeric order: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7
 | 5. Admin Management System | 7/7 | Complete | 2026-04-25 |
 | 6. 宜搭表单组件定义查询与字段映射增强 | 7/7 | Complete | 2026-04-27 |
 | 7. Configurable Kingdee API Paths | 6/6 | Complete | 2026-04-28 |
-| 8. 宜搭表单回写规则模块 | 6/6 | Complete | — |
+| 8. 宜搭表单回写规则模块 | 6/6 | Complete | 2026-05-28 |
 
 ### Phase 5: Admin Management System
 
