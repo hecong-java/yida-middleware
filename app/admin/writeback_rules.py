@@ -35,6 +35,7 @@ class WritebackRuleCreate(BaseModel):
     yida_system_token: str
     yida_user_id: str
     field_mapping_json: dict = Field(default_factory=dict)
+    is_active: bool = True
 
 
 class WritebackRuleUpdate(BaseModel):
