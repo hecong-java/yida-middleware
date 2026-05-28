@@ -17,6 +17,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [ ] **Phase 3: Data Flow Engine** - YiDa query, field mapping, Kingdee submission, API endpoint
 - [ ] **Phase 4: Deployment & Verification** - Uvicorn, Systemd, Nginx, HTTPS, live integration test
 - [ ] **Phase 7: Configurable Kingdee API Paths** - Make target_api_path usable, configurable per-step API paths
+- [x] **Phase 8: 宜搭表单回写规则模块** - 独立配置模块，支持宜搭审批通过后webhook触发中间件按预设规则回调宜搭API修改表单字段
 
 ## Phase Details
 
@@ -94,6 +95,7 @@ Phases execute in numeric order: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7
 | 5. Admin Management System | 7/7 | Complete | 2026-04-25 |
 | 6. 宜搭表单组件定义查询与字段映射增强 | 7/7 | Complete | 2026-04-27 |
 | 7. Configurable Kingdee API Paths | 6/6 | Complete | 2026-04-28 |
+| 8. 宜搭表单回写规则模块 | 6/6 | Complete | — |
 
 ### Phase 5: Admin Management System
 
@@ -141,3 +143,24 @@ Plans:
 - [x] 07-04-PLAN.md -- Admin API + sync endpoint: scheme CRUD simplification, step field extension, sync endpoint cleanup
 - [x] 07-05-PLAN.md -- Frontend simplification: Create.tsx, List.tsx, Mappings.tsx redirect
 - [x] 07-06-PLAN.md -- Frontend step editor: Steps.tsx 4 new fields, API config section, validation
+
+### Phase 8: 宜搭表单回写规则模块
+
+**Goal:** 实现独立于现有方案/步骤系统的"回写规则"配置模块。宜搭流程表单审批通过后通过webhook回调中间件，中间件按预设的简单映射规则调用宜搭API修改本表单记录的指定字段。支持动态配置规则（目标表单、触发事件、字段映射），提供管理界面进行增删改查。
+**Depends on:** Phase 6（复用 yida_service 的表单更新API和 fetch_form_components）
+**Requirements:** WR-01（回写规则数据模型）、WR-02（webhook触发入口）、WR-03（回写执行逻辑）、WR-04（管理界面）
+**Success Criteria** (what must be TRUE):
+ 1. WritebackRule数据库模型已创建并完成迁移，包含规则名、表单UUID、webhook token、触发事件、字段映射JSON、启用状态等字段
+ 2. 宜搭审批通过后回调 `/api/yida-writeback/webhook/{token}`，中间件能正确匹配规则并执行字段更新
+ 3. 字段映射支持固定值类型，能正确调用 yida_service.update_form_instance() 更新指定字段
+ 4. 管理后台提供回写规则的完整CRUD操作界面，支持字段映射可视化配置
+ 5. 每次回写操作记录WritebackLog审计日志
+**Plans:** 6 plans
+
+Plans:
+- [x] 08-01-PLAN.md -- Database layer: WritebackRule + WritebackLog ORM models, Alembic migration
+- [x] 08-02-PLAN.md -- Admin API CRUD: writeback-rules 增删改查, 日志查询, 组件同步
+- [x] 08-03-PLAN.md -- Webhook 端点: /api/yida-writeback/webhook/{token}, 规则匹配, 字段更新
+- [x] 08-04-PLAN.md -- Frontend infrastructure: 路由、菜单、API 客户端
+- [x] 08-05-PLAN.md -- Frontend page: 列表页 + 弹窗编辑 + 左右双栏映射
+- [x] 08-06-PLAN.md -- Integration verification: 全流程端到端验证
