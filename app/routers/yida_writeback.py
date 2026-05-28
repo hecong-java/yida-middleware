@@ -104,7 +104,7 @@ async def yida_writeback_webhook(
         )
 
     # Log raw payload for debugging (KNOWN-OPEN verification)
-    logger.info("yida_writeback_received", token=token, payload_keys=list(payload.keys()))
+    logger.info("yida_writeback_received", token=token[:8] + "...", payload_keys=list(payload.keys()))
 
     # Step 1: D-01 filter — only process approval-agree events
     if not _is_approval_agree(payload):
@@ -120,7 +120,7 @@ async def yida_writeback_webhook(
     )
     rule = result.scalar_one_or_none()
     if not rule:
-        logger.warning("yida_writeback_token_not_found", token=token)
+        logger.warning("yida_writeback_token_not_found", token=token[:8] + "...")
         return Response(
             content='{"success":false,"error":"Rule not found"}',
             status_code=404,
