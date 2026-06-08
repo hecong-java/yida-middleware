@@ -5,16 +5,18 @@ plus get/update for field mappings on a specific scheme.
 All endpoints require JWT authentication via verify_admin_token.
 """
 
+import json
 import uuid
 from datetime import datetime, timezone
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.admin.auth import verify_admin_token
+from app.admin.field_mapping_utils import normalize_field_mapping
 from app.db.engine import get_db
 from app.db.models import Scheme, SchemeStep, KingdeeFieldCatalog
 from app.services.yida_service import fetch_form_components, fetch_form_instances
@@ -49,6 +51,17 @@ class SchemeUpdate(BaseModel):
     yida_user_id: str | None = None
     subform_component_id: str | None = None
     entry_id_yida_field: str | None = None
+    field_mapping: dict | None = None
+    constant_fields: dict | None = None
+    entry_constant_fields: dict | None = None
+    entry_org_fields: dict | None = None
+
+    @field_validator("field_mapping", mode="before")
+    @classmethod
+    def _normalize_mapping(cls, v):
+        if v is None:
+            return None
+        return normalize_field_mapping(v)
 
 
 class StepConfig(BaseModel):
@@ -69,6 +82,14 @@ class StepConfig(BaseModel):
     timeout_seconds: int = 30
     subform_component_id: str = ""
     entry_id_yida_field: str = ""
+    webhook_identifier_field: str = ""
+    webhook_identifier_aliases: list[str] = Field(default_factory=list)
+    writeback_fields: list[str] = Field(default_factory=list)
+
+    @field_validator("field_mapping", mode="before")
+    @classmethod
+    def _normalize_mapping(cls, v):
+        return normalize_field_mapping(v)
 
 
 class StepsBatchUpdate(BaseModel):
@@ -97,6 +118,10 @@ def _scheme_to_dict(scheme: Scheme) -> dict:
         "yida_user_id": scheme.yida_user_id,
         "subform_component_id": scheme.subform_component_id,
         "entry_id_yida_field": scheme.entry_id_yida_field,
+        "field_mapping": scheme.field_mapping or {},
+        "constant_fields": scheme.constant_fields or {},
+        "entry_constant_fields": scheme.entry_constant_fields or {},
+        "entry_org_fields": scheme.entry_org_fields or {},
         "form_components": scheme.form_components or {},
         "created_at": scheme.created_at.isoformat() if scheme.created_at else None,
         "updated_at": scheme.updated_at.isoformat() if scheme.updated_at else None,
@@ -234,14 +259,26 @@ async def sync_components(
     if not components:
         raise HTTPException(status_code=500, detail="组件同步失败：未返回组件数据")
 
+    # Normalize: parse label JSON i18n → extract zh_CN plain text
+    for comp in components:
+        if not isinstance(comp, dict):
+            continue
+        raw_label = comp.get("label", "")
+        if raw_label and raw_label.startswith("{"):
+            try:
+                label_obj = json.loads(raw_label)
+                comp["label"] = label_obj.get("zh_CN") or label_obj.get("pureEn_US") or raw_label
+            except (json.JSONDecodeError, AttributeError):
+                pass
+
     # D-04: Incremental merge -- preserve existing mappings, mark removed fields
     existing = scheme.form_components or {}
     existing_ids = (
-        {c.get("componentId") for c in existing.get("components", []) if isinstance(c, dict)}
+        {c.get("fieldId") for c in existing.get("components", []) if isinstance(c, dict) and c.get("fieldId")}
         if isinstance(existing, dict) and "components" in existing
         else set()
     )
-    new_ids = {c.get("componentId") for c in components if isinstance(c, dict)}
+    new_ids = {c.get("fieldId") for c in components if isinstance(c, dict) and c.get("fieldId")}
 
     merged = []
     for comp in components:
@@ -251,7 +288,7 @@ async def sync_components(
     # Add fields that were in old but not in new (mark as _removed)
     if isinstance(existing, dict) and "components" in existing:
         for old_comp in existing.get("components", []):
-            if isinstance(old_comp, dict) and old_comp.get("componentId") not in new_ids:
+            if isinstance(old_comp, dict) and old_comp.get("fieldId") not in new_ids:
                 old_comp["_removed"] = True
                 merged.append(old_comp)
 
@@ -317,6 +354,9 @@ async def get_steps(
             "timeout_seconds": s.timeout_seconds,
             "subform_component_id": s.subform_component_id,
             "entry_id_yida_field": s.entry_id_yida_field,
+            "webhook_identifier_field": s.webhook_identifier_field or "",
+            "webhook_identifier_aliases": s.webhook_identifier_aliases or [],
+            "writeback_fields": s.writeback_fields or [],
             "created_at": s.created_at.isoformat() if s.created_at else None,
             "updated_at": s.updated_at.isoformat() if s.updated_at else None,
         }
@@ -370,6 +410,9 @@ async def update_steps(
             timeout_seconds=step_data.timeout_seconds,
             subform_component_id=step_data.subform_component_id,
             entry_id_yida_field=step_data.entry_id_yida_field,
+            webhook_identifier_field=step_data.webhook_identifier_field,
+            webhook_identifier_aliases=step_data.webhook_identifier_aliases,
+            writeback_fields=step_data.writeback_fields,
             created_at=datetime.now(timezone.utc),
             updated_at=datetime.now(timezone.utc),
         )
@@ -400,11 +443,9 @@ async def preview_mapping(
         select(SchemeStep).where(SchemeStep.scheme_id == scheme_id).order_by(SchemeStep.step_order)
     )
     steps = steps_result.scalars().all()
-    step_idx = body.step_index
-    if step_idx >= len(steps):
-        raise HTTPException(status_code=400, detail="步骤索引超出范围")
-
-    step = steps[step_idx]
+    step = next((s for s in steps if s.step_order == body.step_index), None)
+    if not step:
+        raise HTTPException(status_code=400, detail=f"步骤 step_order={body.step_index} 不存在")
 
     # Fetch a real instance for preview if formInstanceIdList provided
     instance_id = body.form_instance_id
@@ -429,6 +470,12 @@ async def preview_mapping(
         "yida_system_token": scheme.yida_system_token,
         "yida_user_id": scheme.yida_user_id,
         "form_components": scheme.form_components or {},
+        "subform_component_id": scheme.subform_component_id or "",
+        "entry_id_yida_field": scheme.entry_id_yida_field or "",
+        "field_mapping": scheme.field_mapping or {},
+        "constant_fields": scheme.constant_fields or {},
+        "entry_constant_fields": scheme.entry_constant_fields or {},
+        "entry_org_fields": scheme.entry_org_fields or {},
     }
 
     from app.services.step_executor import execute_single_step
@@ -482,6 +529,12 @@ async def test_flow(
         "yida_system_token": scheme.yida_system_token,
         "yida_user_id": scheme.yida_user_id,
         "form_components": scheme.form_components or {},
+        "subform_component_id": scheme.subform_component_id or "",
+        "entry_id_yida_field": scheme.entry_id_yida_field or "",
+        "field_mapping": scheme.field_mapping or {},
+        "constant_fields": scheme.constant_fields or {},
+        "entry_constant_fields": scheme.entry_constant_fields or {},
+        "entry_org_fields": scheme.entry_org_fields or {},
     }
 
     from app.services.step_executor import execute_step_chain

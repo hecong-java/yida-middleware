@@ -11,11 +11,12 @@ from datetime import datetime, timezone
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.admin.auth import verify_admin_token
+from app.admin.field_mapping_utils import normalize_field_mapping
 from app.db.engine import get_db
 from app.db.models import WritebackRule, WritebackLog
 from app.services.yida_service import fetch_form_components
@@ -37,6 +38,11 @@ class WritebackRuleCreate(BaseModel):
     field_mapping_json: dict = Field(default_factory=dict)
     is_active: bool = True
 
+    @field_validator("field_mapping_json", mode="before")
+    @classmethod
+    def _normalize_mapping(cls, v):
+        return normalize_field_mapping(v)
+
 
 class WritebackRuleUpdate(BaseModel):
     name: str | None = None
@@ -45,6 +51,14 @@ class WritebackRuleUpdate(BaseModel):
     yida_system_token: str | None = None
     yida_user_id: str | None = None
     field_mapping_json: dict | None = None
+    is_active: bool | None = None
+
+    @field_validator("field_mapping_json", mode="before")
+    @classmethod
+    def _normalize_mapping(cls, v):
+        if v is None:
+            return None
+        return normalize_field_mapping(v)
 
 
 def _writeback_rule_to_dict(rule: WritebackRule, log_count: int | None = None) -> dict:
