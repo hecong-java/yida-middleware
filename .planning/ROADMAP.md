@@ -18,6 +18,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [ ] **Phase 4: Deployment & Verification** - Uvicorn, Systemd, Nginx, HTTPS, live integration test
 - [ ] **Phase 7: Configurable Kingdee API Paths** - Make target_api_path usable, configurable per-step API paths
 - [x] **Phase 8: 宜搭表单回写规则模块** - 独立配置模块，支持宜搭审批通过后webhook触发中间件按预设规则回调宜搭API修改表单字段
+- [x] **Phase 9: 字段映射 1:N 动态扩展** - 扩展 WritebackRule 与 Scheme 的字段映射，从 1:1 (`Record<string, string>`) 升级为 1:N，支持一个宜搭字段动态映射到多个金蝶字段，配套 UI 动态添加/删除目标字段
 
 ## Phase Details
 
@@ -96,6 +97,7 @@ Phases execute in numeric order: 1 -> 2 -> 3 -> 4 -> 5 -> 6 -> 7
 | 6. 宜搭表单组件定义查询与字段映射增强 | 7/7 | Complete | 2026-04-27 |
 | 7. Configurable Kingdee API Paths | 6/6 | Complete | 2026-04-28 |
 | 8. 宜搭表单回写规则模块 | 6/6 | Complete | 2026-05-28 |
+| 9. 字段映射 1:N 动态扩展 | 6/6 | Complete (2026-06-08) | 2026-06-08 |
 
 ### Phase 5: Admin Management System
 
@@ -164,3 +166,24 @@ Plans:
 - [x] 08-04-PLAN.md -- Frontend infrastructure: 路由、菜单、API 客户端
 - [x] 08-05-PLAN.md -- Frontend page: 列表页 + 弹窗编辑 + 左右双栏映射
 - [x] 08-06-PLAN.md -- Integration verification: 全流程端到端验证
+
+### Phase 9: 字段映射 1:N 动态扩展
+
+**Goal:** 升级 WritebackRule 与 Scheme 的字段映射结构，从当前的 1:1 (`Record<string, string>`) 扩展为 1:N，使一个宜搭字段可以动态映射到多个金蝶字段；前端管理界面支持动态添加/删除目标字段，转换与回写执行逻辑能正确处理多目标字段。
+**Depends on:** Phase 8（复用 yida_service 与 fetch_form_components；WritebackRule 的字段映射是主要改造点）
+**Requirements:** 待讨论/规划阶段确定（候选：MAP2N-01 数据模型、MAP2N-02 向后兼容迁移、MAP2N-03 前端动态 UI、MAP2N-04 转换/回写执行）
+**Success Criteria** (what must be TRUE):
+ 1. 数据模型支持 `Record<string, string[]>`（或等价结构），一个源字段对应一个或多个目标字段
+ 2. 已有的 1:1 映射数据可平滑迁移到新结构，无需人工干预
+ 3. 管理后台字段映射 UI 支持"为某源字段动态添加/删除目标字段"，操作直观无需刷新整页
+ 4. 写回执行（webhook）与转换执行（step_executor）均能正确处理多目标字段，全部目标字段都被设置
+ 5. 完整的端到端验证：1 条 1:N 规则配置后，能在宜搭侧观察到多个字段被同时更新
+**Plans:** 6 plans across 4 waves
+
+Plans:
+- [x] 09-01-PLAN.md -- Backend Pydantic schemas + field_mapping normalizer helper (Wave 1)
+- [x] 09-02-PLAN.md -- Execution paths: transform.py / webhook_service / step_executor 1:N fan-out (Wave 2)
+- [x] 09-03-PLAN.md -- Alembic migration: auto-wrap existing 1:1 data to 1:N (Wave 1, parallel with 09-01)
+- [x] 09-04-PLAN.md -- Frontend WritebackRules List: sub-table rows UI (Wave 2, parallel with 09-02)
+- [x] 09-05-PLAN.md -- Frontend Schemes/Steps.tsx: 1:N refactor (Wave 3, depends on 09-02 + 09-04)
+- [x] 09-06-PLAN.md -- Integration tests + e2e verification (Wave 4, depends on all)

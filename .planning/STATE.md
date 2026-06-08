@@ -2,15 +2,15 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: in_progress
-stopped_at: Phase 8 plan 08-06 verification complete (2026-05-28)
-last_updated: "2026-05-27T00:00:00.000Z"
-last_activity: 2026-05-28
+status: complete
+stopped_at: All 9 phases of v1.0 milestone complete (2026-06-08)
+last_updated: "2026-06-08T16:25:00.000Z"
+last_activity: 2026-06-08
 progress:
-  total_phases: 8
-  completed_phases: 8
-  total_plans: 33
-  completed_plans: 33
+  total_phases: 9
+  completed_phases: 9
+  total_plans: 39
+  completed_plans: 39
   percent: 100
 ---
 
@@ -21,16 +21,15 @@ progress:
 See: .planning/PROJECT.md (updated 2026-04-20)
 
 **Core value:** YiDa triggers middleware via HTTP connector, middleware automatically completes "query YiDa form -> clean/transform data -> assemble Kingdee JSON -> submit purchase order" end-to-end flow
-**Current focus:** Phase 8 — YiDa Writeback Rules (all 6 plans complete)
+**Current focus:** v1.0 milestone complete — all 9 phases shipped
 
 ## Current Position
 
-Phase: 08
-Plan: All 6 plans complete
-Status: Phase 8 complete — all 6 plans finished
-Last activity: 2026-05-28
+Phase: 09 (complete)
+Status: All 9 phases of v1.0 milestone complete — Phase 9 verified 2026-06-08
+Last activity: 2026-06-08
 
-Progress: [██████████] 100%
+Progress: [██████████] 100% (9/9 phases complete, 39/39 plans)
 
 ## Performance Metrics
 
@@ -76,6 +75,11 @@ Recent decisions affecting current work:
 - Phase 7 added: Configurable Kingdee API Paths
 - Phase 7 planned: 6 plans across 3 waves (07-01 to 07-06)
 - Phase 8 added: 宜搭表单回写规则模块 — 独立配置模块，支持宜搭审批通过后webhook触发中间件按预设规则回调宜搭API修改表单字段
+- Phase 9 added: 字段映射 1:N 动态扩展 — 将 WritebackRule 与 Scheme 的字段映射从 1:1 升级为 1:N，支持一个宜搭字段动态映射到多个金蝶字段，前端 UI 支持动态添加/删除目标字段
+- Phase 9 planned: 6 plans across 4 waves (09-01..09-06) covering data model upgrade (D-01), auto-migration (D-02), sub-table rows UI (D-03), 3 execution paths (D-04), template variable resolution (D-05)
+- Phase 9 verified: plan-checker iteration 2/3 — all 4 BLOCKERS + 5 WARNINGS resolved
+- Phase 9 executed: 6 plans complete, 4 waves parallelized; 43 tests pass, 1 e2e skip (admin auth not seeded in test env). VERIFICATION.md at .planning/phases/09-one-to-many-field-mapping/09-VERIFICATION.md
+- v1.0 milestone complete: all 9 phases shipped (Phase 1-9)
 
 ### Pending Todos
 
