@@ -25,23 +25,54 @@ writeback_router = APIRouter(
 
 
 def _build_form_data(field_mapping: dict) -> dict:
-    """Transform {fieldId: value} to {fieldId: [{value: value}]} for YiDa update API."""
-    return {field_id: [{"value": val}] for field_id, val in field_mapping.items()}
+    """Transform {yidaComponentId: value} to YiDa updateFormDataJson format.
+
+    YiDa updateFormDataJson expects plain key-value: ``{"fieldId": "value"}``.
+
+    Per D-01, D-04 (Phase 9): ``field_mapping`` may be either:
+        - Legacy 1:1: ``{"yidaComponentId": "value"}``
+        - 1:N (single-element list): ``{"yidaComponentId": ["value"]}``
+        - 1:N (multi-element): ``{"yidaComponentId": ["v1", "v2", "v3"]}``
+
+    The Pydantic validator in plan 09-01 normalizes each value into a
+    single-element list. This helper unwraps single-element lists back to
+    the flat form YiDa expects. For multi-element lists, the first value is
+    emitted at the source key, additional targets as suffixed keys (defense
+    in depth).
+    """
+    form_data: dict = {}
+    for source_key, value in field_mapping.items():
+        if not source_key:
+            continue
+        if isinstance(value, list):
+            if len(value) == 1:
+                form_data[source_key] = value[0]
+            elif len(value) > 1:
+                form_data[source_key] = value[0]
+                for idx, v in enumerate(value[1:], start=2):
+                    form_data[f"{source_key}_{idx}"] = v
+        else:
+            form_data[source_key] = value
+    return form_data
 
 
 def _extract_form_instance_id(payload: dict) -> str | None:
     """Extract formInstanceId from Yida approval callback payload.
 
-    KNOWN-OPEN (D-02): Try multiple possible field paths.
-    Actual Yida format NOT verified — this tries the most likely paths.
+    YiDa sends formInstanceIdList (array or string), not formInstanceId.
     """
-    # Try eventData wrapper first
+    id_list = payload.get("formInstanceIdList")
+    logger.info("yida_writeback_extract_debug", raw=id_list, type=type(id_list).__name__)
+    if isinstance(id_list, list) and id_list:
+        return str(id_list[0])
+    if isinstance(id_list, str) and id_list.strip():
+        return id_list.strip()
+
     event_data = payload.get("eventData") or payload.get("data", {})
-    # Direct fields
     form_instance_id = (
         event_data.get("formInstanceId")
         or payload.get("formInstanceId")
-        or event_data.get("processInstanceId")  # fallback
+        or event_data.get("processInstanceId")
         or payload.get("processInstanceId")
     )
     return str(form_instance_id) if form_instance_id else None
@@ -58,19 +89,6 @@ def _extract_form_uuid(payload: dict) -> str | None:
         or payload.get("formUuid")
         or event_data.get("formUuid")
     )
-
-
-def _is_approval_agree(payload: dict) -> bool:
-    """Check if this is an approval-agreed event per D-01."""
-    event_data = payload.get("eventData") or payload.get("data", {})
-    event_type = (
-        event_data.get("eventType")
-        or payload.get("eventType")
-        or event_data.get("action")
-        or payload.get("action")
-        or ""
-    )
-    return event_type.lower() in ("agree", "agreeapproval")
 
 
 @writeback_router.post("/webhook/{token}")
@@ -96,7 +114,7 @@ async def yida_writeback_webhook(
         body = await request.body()
         payload = json.loads(body) if body else {}
     except Exception:
-        logger.warning("yida_writeback_invalid_json")
+        logger.warning("yida_writeback_invalid_json", raw_body=body[:500] if body else "<empty>")
         return Response(
             content='{"success":false,"error":"Invalid JSON"}',
             status_code=400,
@@ -105,14 +123,6 @@ async def yida_writeback_webhook(
 
     # Log raw payload for debugging (KNOWN-OPEN verification)
     logger.info("yida_writeback_received", token=token[:8] + "...", payload_keys=list(payload.keys()))
-
-    # Step 1: D-01 filter — only process approval-agree events
-    if not _is_approval_agree(payload):
-        logger.info("yida_writeback_skipped_not_agree", event_type=payload.get("eventType") or payload.get("action"))
-        return Response(
-            content=json.dumps({"success": True, "skipped": True, "reason": "Not an approval-agreed event"}, ensure_ascii=False),
-            media_type="application/json",
-        )
 
     # Step 2: Lookup rule by token
     result = await db.execute(

@@ -11,6 +11,27 @@ import structlog
 
 logger = structlog.get_logger("app.services.step_executor")
 
+# Keys to redact from logged dicts (case-insensitive)
+_REDACT_KEYS = frozenset({"accesstoken", "token", "secret", "password", "systemtoken", "x-acs-dingtalk-access-token"})
+
+
+def _redact(data, max_depth: int = 3) -> any:
+    """Redact sensitive fields from a dict/list for safe logging.
+
+    Recursively walks dicts/lists up to max_depth, replacing values whose
+    keys match _REDACT_KEYS with '***'.
+    """
+    if max_depth <= 0:
+        return data
+    if isinstance(data, dict):
+        return {
+            k: "***" if isinstance(k, str) and k.lower() in _REDACT_KEYS else _redact(v, max_depth - 1)
+            for k, v in data.items()
+        }
+    if isinstance(data, list):
+        return [_redact(item, max_depth - 1) for item in data]
+    return data
+
 # Pattern for step data references: ${stepN.fieldName} or ${trigger.fieldName}
 _STEP_REF_PATTERN = re.compile(r'\$\{(\w+)\.([^}]+)\}')
 
@@ -18,24 +39,19 @@ _STEP_REF_PATTERN = re.compile(r'\$\{(\w+)\.([^}]+)\}')
 def resolve_references(value: str, context: dict) -> str:
     """Resolve ${stepN.fieldName} references in a string value.
 
-    Args:
-        value: String potentially containing ${...} references.
-        context: Execution context with 'trigger' and 'stepN' keys.
-
-    Returns:
-        String with references replaced by actual values.
-        Unresolvable references are left as-is.
+    Per D-05 (Phase 9): when a referenced value is a list (1:N mapping),
+    the first non-empty element is used. Single-value strings pass through
+    unchanged. Empty lists resolve to empty string.
     """
     if not isinstance(value, str) or '${' not in value:
         return value
 
     def _replace(match):
-        source_key = match.group(1)   # e.g. "step1" or "trigger"
-        field_path = match.group(2)   # e.g. "billno" or "data.result.0.id"
+        source_key = match.group(1)
+        field_path = match.group(2)
         source = context.get(source_key)
         if source is None:
-            return match.group(0)  # leave unresolved
-        # Navigate nested paths like "data.result.0.id"
+            return match.group(0)
         current = source
         for part in field_path.split('.'):
             if isinstance(current, dict):
@@ -47,6 +63,12 @@ def resolve_references(value: str, context: dict) -> str:
                     return match.group(0)
             else:
                 return match.group(0)
+        # Phase 9 / D-05: list -> first non-empty element; str -> as-is
+        if isinstance(current, list):
+            for item in current:
+                if item is not None and str(item) != "":
+                    return str(item)
+            return ""
         return str(current) if current is not None else match.group(0)
 
     return _STEP_REF_PATTERN.sub(_replace, value)
@@ -114,7 +136,7 @@ def _get_component_type_map(scheme_config: dict) -> dict:
         scheme_config: Dict containing 'form_components' key with component definitions.
 
     Returns:
-        Dict of {componentId: componentType}.
+        Dict of {fieldId: componentName}.
     """
     form_components = scheme_config.get("form_components", {})
     if isinstance(form_components, dict):
@@ -127,8 +149,8 @@ def _get_component_type_map(scheme_config: dict) -> dict:
     type_map = {}
     for comp in (components if isinstance(components, list) else []):
         if isinstance(comp, dict):
-            comp_id = comp.get("componentId", "")
-            comp_type = comp.get("componentType", "")
+            comp_id = comp.get("fieldId", "")
+            comp_type = comp.get("componentName", "")
             if comp_id:
                 type_map[comp_id] = comp_type
             # Also map subform children
@@ -136,8 +158,8 @@ def _get_component_type_map(scheme_config: dict) -> dict:
             if isinstance(children, list):
                 for child in children:
                     if isinstance(child, dict):
-                        child_id = child.get("componentId", "")
-                        child_type = child.get("componentType", "")
+                        child_id = child.get("fieldId", "")
+                        child_type = child.get("componentName", "")
                         if child_id:
                             type_map[child_id] = child_type
     return type_map
@@ -162,25 +184,44 @@ async def execute_single_step(
     Returns:
         Dict with 'success', 'data'/'error' keys.
     """
-    from app.services.transform import build_kingdee_payload, reverse_transform_to_yida, convert_by_type
+    from app.services.transform import (
+        build_kingdee_payload, reverse_transform_to_yida, convert_by_type,
+        filter_writeback_fields,
+        _ENTRY_CONSTANT_FIELDS, _ENTRY_ORG_FIELDS, _convert_timestamp_to_date,
+    )
     from app.services.kingdee_service import call_kingdee_api
     from app.services.yida_service import (
         writeback_kingdee_changes, fetch_form_instances, update_form_instance,
     )
 
+    # Read field mappings from scheme_config first (scheme-level), fallback to step-level
+    sc = scheme_config or {}
+
+    # Scheme-level field_mapping is always the "canonical" mapping (component IDs).
+    # Used for reverse_transform_to_yida() lookups and forward payload building.
+    scheme_field_mapping = sc.get("field_mapping") or {}
+
+    # For query parameter resolution, step-level field_mapping takes priority
+    # (allows step-specific ${trigger...} references for kingdee_query/webhook steps).
+    field_mapping = step.field_mapping if step.field_mapping else scheme_field_mapping
+
+    constant_fields = sc.get("constant_fields") or step.constant_fields or {}
+    entry_constant_fields = sc.get("entry_constant_fields") or step.entry_constant_fields or {}
+    entry_org_fields = sc.get("entry_org_fields") or step.entry_org_fields or {}
+    subform_component_id = sc.get("subform_component_id") or step.subform_component_id or ""
+    entry_id_yida_field = sc.get("entry_id_yida_field") or step.entry_id_yida_field or ""
+
     # Resolve references in field_mapping
-    resolved_mapping = resolve_mapping(step.field_mapping or {}, context)
-    resolved_constants = resolve_mapping(step.constant_fields or {}, context)
+    resolved_mapping = resolve_mapping(field_mapping, context)
+    resolved_constants = resolve_mapping(constant_fields, context)
 
     trigger_type = step.trigger_type
     target_type = step.target_type
 
-    # Validate target_api_path for Kingdee API calls (D-02)
+    # Validate target_api_path for any step that calls Kingdee API (D-02)
     needs_api_path = (
-        (trigger_type == "yida_trigger" and target_type == "kingdee_api") or
-        (trigger_type == "yida_query" and target_type == "kingdee_api") or
-        (trigger_type == "kingdee_webhook" and target_type == "kingdee_api") or
-        (trigger_type == "kingdee_query" and target_type == "kingdee_api")
+        target_type == "kingdee_api" or
+        trigger_type in ("kingdee_query", "kingdee_webhook")
     )
     if needs_api_path and not step.target_api_path:
         return {
@@ -192,6 +233,19 @@ async def execute_single_step(
     sc = scheme_config or {}
     type_map = _get_component_type_map(sc)
 
+    # Auto-detect subform_component_id when not explicitly configured:
+    # look for the first TableField component in form_components.
+    if not subform_component_id and type_map:
+        for comp_id, comp_type in type_map.items():
+            if comp_type == "TableField":
+                subform_component_id = comp_id
+                logger.info(
+                    "subform_auto_detected",
+                    subform_component_id=comp_id,
+                    hint="subform_component_id was empty, auto-detected from form_components",
+                )
+                break
+
     logger.info(
         "step_execute_start",
         step_name=step.name,
@@ -199,6 +253,18 @@ async def execute_single_step(
         trigger_type=trigger_type,
         target_type=target_type,
     )
+
+    # Derive identifier_field_id from field_mapping for writeback search
+    def _get_identifier_field_id(mapping: dict, field_name: str = "billno") -> str:
+        """Extract the YiDa component ID for the given identifier field from a field mapping."""
+        val = mapping.get(field_name, "")
+        if isinstance(val, tuple):
+            return val[0]
+        return str(val) if val else ""
+
+    # Use step-level webhook_identifier_field if configured, fallback to "billno"
+    identifier_field = getattr(step, 'webhook_identifier_field', '') or "billno"
+    identifier_field_id = _get_identifier_field_id(scheme_field_mapping, identifier_field)
 
     try:
         if trigger_type == "yida_trigger" and target_type == "kingdee_api":
@@ -209,6 +275,10 @@ async def execute_single_step(
             # D-16: Type-aware conversion for each mapped field
             for kingdee_field, yida_source in resolved_mapping.items():
                 raw_value = form_data.get(yida_source, "")
+                # Skip empty values — entry-only fields (id, qty, etc.)
+                # have no header component and would pollute the payload.
+                if raw_value == "" or raw_value is None:
+                    continue
                 comp_type = type_map.get(yida_source, "")
                 if comp_type:
                     mapped_header[kingdee_field] = convert_by_type(raw_value, comp_type)
@@ -217,35 +287,67 @@ async def execute_single_step(
 
             payload = {"data": [{**resolved_constants, **mapped_header, "billentry": []}]}
 
+            logger.info("step_payload_built", step_name=step.name, payload=_redact(payload))
+
             # Build subform entries properly
-            if step.subform_component_id:
-                subform_rows = form_data.get(step.subform_component_id, [])
-                billentry = []
+            billentry = []
+            if subform_component_id:
+                subform_rows = form_data.get(subform_component_id, [])
                 for row in subform_rows:
                     entry = {}
                     for kingdee_field, yida_source in resolved_mapping.items():
                         raw_value = row.get(yida_source, "")
+                        # Skip empty values — e.g. id="" for new orders would
+                        # cause Kingdee type error (expects Long, not string).
+                        if raw_value == "" or raw_value is None:
+                            continue
                         comp_type = type_map.get(yida_source, "")
                         if comp_type:
                             entry[kingdee_field] = convert_by_type(raw_value, comp_type)
                         else:
                             entry[kingdee_field] = raw_value
-                    entry.update(resolved_constants)
                     billentry.append(entry)
                 payload["data"][0]["billentry"] = billentry
 
-            # D-19, D-20: Apply entry-level constants and org fields
-            if step.entry_constant_fields:
-                resolved_entry_constants = resolve_mapping(step.entry_constant_fields or {}, context)
-                for entry in billentry:
-                    entry.update(resolved_entry_constants)
+            # D-19, D-20: Apply entry-level constants and org fields.
+            # Merge configured values with hardcoded defaults so required
+            # Kingdee fields (ownertype, discounttype, entry*org_number)
+            # are always populated even when not explicitly configured.
+            effective_entry_constants = {
+                **_ENTRY_CONSTANT_FIELDS,
+                **(entry_constant_fields if entry_constant_fields else {}),
+            }
+            resolved_ec = resolve_mapping(effective_entry_constants, context)
+            for entry in billentry:
+                entry.update(resolved_ec)
 
-            if step.entry_org_fields:
-                # entry_org_fields maps entry field names to org_number source
-                org_number_value = resolved_constants.get("org_number", "")
+            effective_org_fields = entry_org_fields if entry_org_fields else _ENTRY_ORG_FIELDS
+            # org_number may be in constants OR in mapped_header (from field_mapping).
+            org_number_value = (
+                resolved_constants.get("org_number", "")
+                or mapped_header.get("org_number", "")
+            )
+            for entry in billentry:
+                if isinstance(effective_org_fields, dict):
+                    for org_field in effective_org_fields.keys():
+                        if not entry.get(org_field):
+                            entry[org_field] = org_number_value
+                else:
+                    for org_field in effective_org_fields:
+                        if not entry.get(org_field):
+                            entry[org_field] = org_number_value
+
+            # Copy deliverdate from header biztime if not in subform.
+            biztime_value = mapped_header.get("biztime", "")
+            if biztime_value and billentry:
+                deliverdate = (
+                    _convert_timestamp_to_date(biztime_value)
+                    if isinstance(biztime_value, (int, float))
+                    else str(biztime_value)
+                )
                 for entry in billentry:
-                    for org_field in (step.entry_org_fields or {}).keys():
-                        entry[org_field] = org_number_value
+                    if not entry.get("deliverdate"):
+                        entry["deliverdate"] = deliverdate
 
             if dry_run:
                 return {"success": True, "data": payload, "dry_run": True}
@@ -258,17 +360,21 @@ async def execute_single_step(
                 extra_headers=step.extra_headers,
                 timeout=step.timeout_seconds or 30,
             )
+            logger.info("step_api_result", step_name=step.name, result=_redact(result))
             return {"success": result.get("success", False), "data": result.get("data"), "error": result.get("error")}
 
         elif trigger_type == "kingdee_webhook" and target_type == "yida_writeback":
             # Per D-28, D-29: webhook trigger -> reverse transform -> writeback
-            billno = trigger_data.get("billno", "")
+            identifier = trigger_data.get(identifier_field, "")
             order_id = trigger_data.get("id", "")
+
+            logger.info("step_webhook_trigger", step_name=step.name, identifier=identifier, identifierField=identifier_field, orderId=order_id, triggerData=_redact(trigger_data))
 
             # D-04: Query Kingdee using step.target_api_path
             query_result = None
-            if billno:
-                query_payload = {"data": {"billno": billno}, "pageNo": 1, "pageSize": 10}
+            if identifier:
+                query_payload = {"data": {identifier_field: identifier}, "pageNo": 1, "pageSize": 10}
+                logger.info("step_kingdee_query", step_name=step.name, queryPayload=_redact(query_payload))
                 query_result_raw = await call_kingdee_api(
                     api_path=step.target_api_path,
                     payload=query_payload,
@@ -276,32 +382,44 @@ async def execute_single_step(
                     extra_headers=step.extra_headers,
                     timeout=step.timeout_seconds or 30,
                 )
+                logger.info("step_kingdee_query_result", step_name=step.name, result=_redact(query_result_raw))
                 if query_result_raw.get("success"):
                     query_data = query_result_raw.get("data", {}).get("data")
                     query_result = query_data if query_data else None
 
             if query_result and query_result.get("rows"):
                 rows = query_result["rows"]
-                form_data = reverse_transform_to_yida(rows[0])
+                form_data = reverse_transform_to_yida(
+                    rows[0],
+                    field_mapping=scheme_field_mapping,
+                    subform_component_id=subform_component_id,
+                )
+                form_data = filter_writeback_fields(
+                    form_data, step.writeback_fields, subform_component_id,
+                )
+                logger.info("step_writeback_data", step_name=step.name, identifier=identifier, formData=_redact(form_data))
                 await writeback_kingdee_changes(
-                    billno=billno,
+                    billno=identifier,
                     form_data=form_data,
                     appType=sc.get("yida_app_type", ""),
                     formUuid=sc.get("yida_form_uuid", ""),
                     systemToken=sc.get("yida_system_token", ""),
                     userId=sc.get("yida_user_id", ""),
+                    billno_field_id=identifier_field_id,
                 )
-                return {"success": True, "data": {"billno": billno}}
+                return {"success": True, "data": {identifier_field: identifier}}
+            logger.warning("step_no_kingdee_data", step_name=step.name, identifier=identifier)
             return {"success": False, "error": "No data found in Kingdee query"}
 
         elif trigger_type == "kingdee_query" and target_type == "yida_writeback":
             # Query Kingdee by target_api_path, then writeback
             query_params = resolved_mapping
-            billno = query_params.get("billno", "")
-            if not billno:
-                return {"success": False, "error": "No billno provided for Kingdee query"}
+            identifier = query_params.get(identifier_field, "")
+            if not identifier:
+                return {"success": False, "error": f"No {identifier_field} provided for Kingdee query"}
 
-            query_payload = {"data": {"billno": billno}, "pageNo": 1, "pageSize": 10}
+            query_payload = {"data": {identifier_field: identifier}, "pageNo": 1, "pageSize": 10}
+            logger.info("step_kingdee_query", step_name=step.name, queryPayload=_redact(query_payload))
             query_result_raw = await call_kingdee_api(
                 api_path=step.target_api_path,
                 payload=query_payload,
@@ -309,22 +427,33 @@ async def execute_single_step(
                 extra_headers=step.extra_headers,
                 timeout=step.timeout_seconds or 30,
             )
+            logger.info("step_kingdee_query_result", step_name=step.name, result=_redact(query_result_raw))
             query_result = None
             if query_result_raw.get("success"):
                 query_data = query_result_raw.get("data", {}).get("data")
                 query_result = query_data if query_data else None
             if query_result and query_result.get("rows"):
                 rows = query_result["rows"]
-                form_data = reverse_transform_to_yida(rows[0])
+                form_data = reverse_transform_to_yida(
+                    rows[0],
+                    field_mapping=scheme_field_mapping,
+                    subform_component_id=subform_component_id,
+                )
+                form_data = filter_writeback_fields(
+                    form_data, step.writeback_fields, subform_component_id,
+                )
+                logger.info("step_writeback_data", step_name=step.name, identifier=identifier, formData=_redact(form_data))
                 await writeback_kingdee_changes(
-                    billno=billno,
+                    billno=identifier,
                     form_data=form_data,
                     appType=sc.get("yida_app_type", ""),
                     formUuid=sc.get("yida_form_uuid", ""),
                     systemToken=sc.get("yida_system_token", ""),
                     userId=sc.get("yida_user_id", ""),
+                    billno_field_id=identifier_field_id,
                 )
-                return {"success": True, "data": {"billno": billno, "rows": rows}}
+                return {"success": True, "data": {identifier_field: identifier, "rows": rows}}
+            logger.warning("step_no_kingdee_rows", step_name=step.name, identifier=identifier)
             return {"success": False, "error": "No rows returned from Kingdee"}
 
         elif trigger_type == "yida_query" and target_type == "kingdee_api":
@@ -337,6 +466,8 @@ async def execute_single_step(
             instance_ids = trigger_data.get("formInstanceIdList", [])
             if not instance_ids:
                 return {"success": False, "error": "No formInstanceIdList provided"}
+
+            logger.info("step_yida_query", step_name=step.name, formUuid=form_uuid, instanceIds=instance_ids)
 
             instances = await fetch_form_instances(
                 appType=sc.get("yida_app_type", ""),
@@ -357,9 +488,11 @@ async def execute_single_step(
                 instances,
                 field_mapping=resolved_mapping,
                 constant_fields=resolved_constants,
-                subform_component_id=step.subform_component_id,
-                entry_id_yida_field=step.entry_id_yida_field,
+                subform_component_id=subform_component_id,
+                entry_id_yida_field=entry_id_yida_field,
             )
+
+            logger.info("step_payload_built", step_name=step.name, payload=_redact(payload))
 
             # Apply type-aware conversion to the built payload fields
             if type_map and payload.get("data"):
@@ -377,15 +510,15 @@ async def execute_single_step(
                                 entry_row[kingdee_field] = convert_by_type(raw_val, comp_type)
 
             # D-19, D-20: Apply entry-level constants and org fields
-            if step.entry_constant_fields or step.entry_org_fields:
+            if entry_constant_fields or entry_org_fields:
                 org_number_value = resolved_constants.get("org_number", "")
                 for data_item in payload.get("data", []):
                     for entry_row in data_item.get("billentry", []):
-                        if step.entry_constant_fields:
-                            resolved_ec = resolve_mapping(step.entry_constant_fields or {}, context)
+                        if entry_constant_fields:
+                            resolved_ec = resolve_mapping(entry_constant_fields, context)
                             entry_row.update(resolved_ec)
-                        if step.entry_org_fields:
-                            for org_field in (step.entry_org_fields or {}).keys():
+                        if entry_org_fields:
+                            for org_field in entry_org_fields.keys():
                                 entry_row[org_field] = org_number_value
 
             if dry_run:
@@ -397,6 +530,7 @@ async def execute_single_step(
                 extra_headers=step.extra_headers,
                 timeout=step.timeout_seconds or 30,
             )
+            logger.info("step_api_result", step_name=step.name, result=_redact(result))
             return {"success": result.get("success", False), "data": result.get("data"), "error": result.get("error")}
 
         else:
@@ -481,6 +615,12 @@ async def execute_step_chain(
             # Extract specific fields from the result data
             source_data = last_result.get("data", last_result)
             extracted = apply_response_mapping(source_data, response_mapping)
+            logger.info(
+                "step_response_mapping",
+                step_name=step.name,
+                responseMapping=response_mapping,
+                extractedFields=_redact(extracted),
+            )
             context[step_key] = extracted
         else:
             # No response_mapping or step failed -- store full result for debugging
