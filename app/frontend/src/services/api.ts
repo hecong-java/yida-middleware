@@ -79,16 +79,56 @@ export const alertsApi = {
   testAlert: () => api.post('/alerts/test'),
 };
 
-// WritebackRules API
+// WritebackRules API (Phase 9: 1:N field mapping types)
+export interface WritebackRule {
+  id: string;
+  name: string;
+  yida_app_type: string;
+  yida_form_uuid: string;
+  yida_system_token: string;
+  yida_user_id: string;
+  webhook_token: string;
+  webhook_url: string;
+  field_mapping_json: Record<string, string[]>;  // Phase 9: 1:N list form
+  component_cache_json: Record<string, unknown>;
+  is_active: boolean;
+  log_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface YidaComponent {
+  fieldId: string;
+  label: string;
+  componentName: string;
+  parentId?: string;   // preserved from inline type (B3)
+  _removed?: boolean;  // preserved from inline type (B3)
+}
+
+export interface WritebackLog {
+  id: number;
+  rule_id: string;
+  form_instance_id: string;
+  updated_fields: Record<string, string>;
+  api_response: unknown;
+  status: 'success' | 'failed' | 'error';
+  triggered_at: string;
+}
+
 export const writebackRulesApi = {
-  list: () => api.get('/writeback-rules'),
-  get: (id: string) => api.get(`/writeback-rules/${id}`),
-  create: (data: Record<string, unknown>) => api.post('/writeback-rules', data),
-  update: (id: string, data: Record<string, unknown>) => api.put(`/writeback-rules/${id}`, data),
+  list: () => api.get<WritebackRule[]>('/writeback-rules'),
+  get: (id: string) => api.get<WritebackRule>(`/writeback-rules/${id}`),
+  create: (data: Partial<WritebackRule>) => api.post<WritebackRule>('/writeback-rules', data),
+  update: (id: string, data: Partial<WritebackRule>) =>
+    api.put<WritebackRule>(`/writeback-rules/${id}`, data),
   delete: (id: string) => api.delete(`/writeback-rules/${id}`),
-  getLogs: (id: string) => api.get(`/writeback-rules/${id}/logs`),
-  syncComponents: (id: string) => api.post(`/writeback-rules/${id}/sync-components`),
-  getComponents: (id: string) => api.get(`/writeback-rules/${id}/components`),
+  getLogs: (id: string) => api.get<WritebackLog[]>(`/writeback-rules/${id}/logs`),
+  syncComponents: (id: string) =>
+    api.post<{ success: boolean; component_count: number }>(
+      `/writeback-rules/${id}/sync-components`
+    ),
+  getComponents: (id: string) =>
+    api.get<{ components?: YidaComponent[] }>(`/writeback-rules/${id}/components`),
 };
 
 export default api;

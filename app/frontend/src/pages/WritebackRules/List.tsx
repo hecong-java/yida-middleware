@@ -25,55 +25,13 @@ import {
   DeleteOutlined,
 } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
-import api from '../../services/api';
+import { writebackRulesApi, type WritebackRule, type YidaComponent, type WritebackLog } from '../../services/api';
 
 const { Text } = Typography;
 
-// API functions
-const writebackRulesApi = {
-  list: () => api.get('/writeback-rules'),
-  get: (id: string) => api.get(`/writeback-rules/${id}`),
-  create: (data: Record<string, unknown>) => api.post('/writeback-rules', data),
-  update: (id: string, data: Record<string, unknown>) => api.put(`/writeback-rules/${id}`, data),
-  delete: (id: string) => api.delete(`/writeback-rules/${id}`),
-  getLogs: (id: string) => api.get(`/writeback-rules/${id}/logs`),
-  syncComponents: (id: string) => api.post(`/writeback-rules/${id}/sync-components`),
-  getComponents: (id: string) => api.get(`/writeback-rules/${id}/components`),
-};
-
-interface WritebackRule {
-  id: string;
-  name: string;
-  yida_app_type: string;
-  yida_form_uuid: string;
-  yida_system_token: string;
-  yida_user_id: string;
-  webhook_token: string;
-  webhook_url: string;
-  field_mapping_json: Record<string, string>;
-  component_cache_json: Record<string, unknown>;
-  is_active: boolean;
-  log_count: number;
-  created_at: string;
-  updated_at: string;
-}
-
-interface YidaComponent {
-  fieldId: string;
-  label: string;
-  componentName: string;
-  parentId?: string;
-  _removed?: boolean;
-}
-
-interface WritebackLog {
-  id: number;
-  rule_id: string;
-  form_instance_id: string;
-  updated_fields: Record<string, string>;
-  api_response: unknown;
-  status: string;
-  triggered_at: string;
+interface SourceRow {
+  yidaField: string;          // 源 (YiDa) componentId
+  kingdeeTargets: string[];   // 1:N 目标 (Kingdee) field names
 }
 
 const statusTagColor = (status: string) => {
@@ -91,10 +49,66 @@ export default function WritebackRulesListPage() {
   const [saving, setSaving] = useState(false);
   const [components, setComponents] = useState<YidaComponent[]>([]);
   const [loadingComponents, setLoadingComponents] = useState(false);
-  const [fieldMappings, setFieldMappings] = useState<Record<string, string>>({});
+  const [mappingRows, setMappingRows] = useState<SourceRow[]>([]);
   const [logModalVisible, setLogModalVisible] = useState(false);
   const [logs, setLogs] = useState<WritebackLog[]>([]);
   const [loadingLogs, setLoadingLogs] = useState(false);
+
+  const rowsToRecord = (rows: SourceRow[]): Record<string, string[]> => {
+    const out: Record<string, string[]> = {};
+    for (const r of rows) {
+      if (r.yidaField && r.kingdeeTargets.some(t => t)) {
+        const targets = r.kingdeeTargets.filter(t => t);
+        if (targets.length > 0) {
+          out[r.yidaField] = targets;
+        }
+      }
+    }
+    return out;
+  };
+
+  const recordToRows = (rec: Record<string, string[]> | undefined): SourceRow[] => {
+    if (!rec || typeof rec !== 'object') return [];
+    return Object.entries(rec)
+      .filter(([k]) => k)
+      .map(([k, v]) => ({
+        yidaField: k,
+        kingdeeTargets: Array.isArray(v) ? v : [v as unknown as string],
+      }));
+  };
+
+  const addSourceRow = () => {
+    setMappingRows((prev) => [...prev, { yidaField: '', kingdeeTargets: [''] }]);
+  };
+  const removeSourceRow = (idx: number) => {
+    setMappingRows((prev) => prev.filter((_, i) => i !== idx));
+  };
+  const updateSourceField = (idx: number, yidaField: string) => {
+    setMappingRows((prev) =>
+      prev.map((r, i) => (i === idx ? { ...r, yidaField } : r))
+    );
+  };
+  const addTargetToRow = (idx: number) => {
+    setMappingRows((prev) =>
+      prev.map((r, i) => (i === idx ? { ...r, kingdeeTargets: [...r.kingdeeTargets, ''] } : r))
+    );
+  };
+  const removeTargetFromRow = (idx: number, targetIdx: number) => {
+    setMappingRows((prev) =>
+      prev.map((r, i) =>
+        i === idx ? { ...r, kingdeeTargets: r.kingdeeTargets.filter((_, ti) => ti !== targetIdx) } : r
+      )
+    );
+  };
+  const updateTargetInRow = (idx: number, targetIdx: number, value: string) => {
+    setMappingRows((prev) =>
+      prev.map((r, i) =>
+        i === idx
+          ? { ...r, kingdeeTargets: r.kingdeeTargets.map((t, ti) => (ti === targetIdx ? value : t)) }
+          : r
+      )
+    );
+  };
 
   useEffect(() => {
     fetchRules();
@@ -115,14 +129,14 @@ export default function WritebackRulesListPage() {
   const handleCreate = () => {
     setEditingRule(null);
     form.resetFields();
-    setFieldMappings({});
+    setMappingRows([]);
     setComponents([]);
     setModalVisible(true);
   };
 
   const handleEdit = async (rule: WritebackRule) => {
     setEditingRule(rule);
-    setFieldMappings(rule.field_mapping_json || {});
+    setMappingRows(recordToRows(rule.field_mapping_json));
     // Load form values
     form.setFieldsValue({
       name: rule.name,
@@ -143,7 +157,7 @@ export default function WritebackRulesListPage() {
       setSaving(true);
       const data = {
         ...values,
-        field_mapping_json: fieldMappings,
+        field_mapping_json: rowsToRecord(mappingRows),
       };
       if (editingRule) {
         await writebackRulesApi.update(editingRule.id, data);
@@ -218,18 +232,6 @@ export default function WritebackRulesListPage() {
     } finally {
       setLoadingLogs(false);
     }
-  };
-
-  const updateFieldMapping = (fieldId: string, value: string) => {
-    setFieldMappings((prev) => {
-      const next = { ...prev };
-      if (value.trim()) {
-        next[fieldId] = value.trim();
-      } else {
-        delete next[fieldId];
-      }
-      return next;
-    });
   };
 
   // Display non-TableField components as main fields for mapping
@@ -479,12 +481,9 @@ export default function WritebackRulesListPage() {
           <Form.Item
             name="yida_app_type"
             label="宜搭应用类型"
-            rules={[{ required: true, message: '请选择应用类型' }]}
+            rules={[{ required: true, message: '请输入宜搭应用类型' }]}
           >
-            <Select placeholder="请选择应用类型">
-              <Select.Option value="LCAP">LCAP</Select.Option>
-              <Select.Option value="COMPONENT">COMPONENT</Select.Option>
-            </Select>
+            <Input placeholder="如 APP_JX3DWAXYI0OT9S1UKRW7" />
           </Form.Item>
           <Form.Item
             name="yida_form_uuid"
@@ -508,7 +507,7 @@ export default function WritebackRulesListPage() {
             <Input placeholder="请输入宜搭用户ID" />
           </Form.Item>
 
-          {/* Section 3: 字段映射 */}
+          {/* Section 3: 字段映射 (Phase 9 sub-table row UI per D-03) */}
           <Divider orientation="left">字段映射</Divider>
           <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 8 }}>
             审批通过后，中间件将根据以下映射更新宜搭表单字段。保存后点击「同步宜搭组件」获取字段列表。
@@ -523,103 +522,123 @@ export default function WritebackRulesListPage() {
             >
               同步宜搭组件
             </Button>
-            {components.length > 0 && (
+            {displayComponents.length > 0 && (
               <Text type="secondary" style={{ marginLeft: 12, fontSize: 12 }}>
-                已加载 {components.length} 个组件
+                已加载 {displayComponents.length} 个组件
+              </Text>
+            )}
+            {mappingRows.length > 0 && (
+              <Text type="secondary" style={{ marginLeft: 12, fontSize: 12 }}>
+                字段总数: {mappingRows.reduce((sum, r) => sum + r.kingdeeTargets.filter(t => t).length, 0)}
               </Text>
             )}
           </div>
 
-          {/* Dual-column field mapping UI (D-12) */}
-          {displayComponents.length > 0 ? (
-            <Card size="small" style={{ background: '#fafafa' }}>
-              {/* Column headers */}
-              <div
-                style={{
-                  display: 'flex',
-                  fontWeight: 500,
-                  fontSize: 12,
-                  color: '#666',
-                  marginBottom: 8,
-                  padding: '0 8px',
-                }}
-              >
-                <div style={{ width: 160, flexShrink: 0 }}>宜搭字段</div>
-                <div style={{ flex: 1, padding: '0 8px' }}>字段ID</div>
-                <div style={{ width: 180, flexShrink: 0 }}>固定值</div>
-              </div>
-              {displayComponents.map((comp) => (
-                <div
-                  key={comp.fieldId}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    marginBottom: 8,
-                    padding: '4px 8px',
-                    background: '#fff',
-                    borderRadius: 4,
-                    border: '1px solid #f0f0f0',
-                  }}
-                >
-                  <div style={{ width: 160, flexShrink: 0, fontSize: 12 }}>
-                    <Tooltip title={comp.label}>
-                      <span
-                        style={{
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                          display: 'block',
-                        }}
-                      >
-                        {comp.label}
-                      </span>
-                    </Tooltip>
-                  </div>
-                  <div
-                    style={{
-                      flex: 1,
-                      fontSize: 11,
-                      color: '#999',
-                      fontFamily: 'monospace',
-                      padding: '0 8px',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    {comp.fieldId}
-                  </div>
-                  <div style={{ width: 180, flexShrink: 0 }}>
-                    <Input
-                      size="small"
-                      placeholder="固定值"
-                      value={fieldMappings[comp.fieldId] || ''}
-                      onChange={(e) => updateFieldMapping(comp.fieldId, e.target.value)}
-                    />
-                  </div>
-                </div>
-              ))}
-            </Card>
-          ) : (
+          {mappingRows.length === 0 ? (
             <div
               style={{
-                textAlign: 'center',
-                padding: 24,
-                background: '#fafafa',
-                borderRadius: 4,
-                border: '1px dashed #d9d9d9',
+                textAlign: 'center', padding: 24, background: '#fafafa',
+                borderRadius: 4, border: '1px dashed #d9d9d9',
               }}
             >
-              <FileTextOutlined
-                style={{ fontSize: 24, color: '#ccc', marginBottom: 8, display: 'block' }}
-              />
+              <FileTextOutlined style={{ fontSize: 24, color: '#ccc', marginBottom: 8, display: 'block' }} />
               <Text type="secondary" style={{ fontSize: 12 }}>
-                {editingRule?.id
-                  ? '点击「同步宜搭组件」获取字段列表'
-                  : '保存后将自动加载组件'}
+                点击「+ 添加源字段」配置第一个映射
               </Text>
             </div>
+          ) : (
+            <Space direction="vertical" style={{ width: '100%' }} size={8}>
+              {mappingRows.map((row, idx) => (
+                <Card
+                  key={idx}
+                  size="small"
+                  style={{ background: '#fafafa' }}
+                  title={
+                    <Space>
+                      <Text strong>源字段 #{idx + 1}</Text>
+                      {row.yidaField && (
+                        <Tag color="blue">{row.kingdeeTargets.filter(t => t).length} 个目标</Tag>
+                      )}
+                    </Space>
+                  }
+                  extra={
+                    <Popconfirm
+                      title="删除该源字段及其所有目标映射？"
+                      onConfirm={() => removeSourceRow(idx)}
+                      okText="确定"
+                      cancelText="取消"
+                    >
+                      <Button type="link" size="small" danger icon={<DeleteOutlined />}>
+                        删除源字段
+                      </Button>
+                    </Popconfirm>
+                  }
+                >
+                  <Form.Item label="宜搭字段" style={{ marginBottom: 12 }}>
+                    <Select
+                      showSearch
+                      value={row.yidaField || undefined}
+                      onChange={(v) => updateSourceField(idx, v)}
+                      placeholder="选择宜搭组件ID"
+                      optionFilterProp="value"
+                      style={{ width: '100%' }}
+                      filterOption={(input, option) =>
+                        (option?.value as string).toLowerCase().includes(input.toLowerCase()) ||
+                        (option?.label as string || '').toLowerCase().includes(input.toLowerCase())
+                      }
+                      options={displayComponents.map(c => ({
+                        value: c.fieldId,
+                        label: c.label,
+                      }))}
+                    />
+                  </Form.Item>
+
+                  <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 6 }}>
+                    金蝶目标字段 ({row.kingdeeTargets.length}):
+                  </Text>
+
+                  {row.kingdeeTargets.map((target, targetIdx) => (
+                    <Space key={targetIdx} style={{ display: 'flex', marginBottom: 6 }} align="baseline">
+                      <Input
+                        value={target}
+                        onChange={(e) => updateTargetInRow(idx, targetIdx, e.target.value)}
+                        placeholder={`目标字段 #${targetIdx + 1}`}
+                        style={{ width: 240 }}
+                      />
+                      <Button
+                        type="text"
+                        size="small"
+                        icon={<DeleteOutlined />}
+                        onClick={() => removeTargetFromRow(idx, targetIdx)}
+                        aria-label={`删除目标字段 #${targetIdx + 1}`}
+                      />
+                    </Space>
+                  ))}
+
+                  <Button
+                    type="dashed"
+                    size="small"
+                    icon={<PlusOutlined />}
+                    onClick={() => addTargetToRow(idx)}
+                    style={{ marginTop: 4 }}
+                  >
+                    添加目标字段
+                  </Button>
+                </Card>
+              ))}
+            </Space>
           )}
+
+          <div style={{ marginTop: 12 }}>
+            <Button
+              type="dashed"
+              icon={<PlusOutlined />}
+              onClick={addSourceRow}
+              block
+            >
+              添加源字段
+            </Button>
+          </div>
 
           {/* Webhook URL display for existing rules */}
           {editingRule && (
