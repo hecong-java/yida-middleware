@@ -1,0 +1,3 @@
+ip:123.207.74.28
+user:ubuntu
+password:Long112200!!

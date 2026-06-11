@@ -459,7 +459,7 @@ export default function WritebackRulesListPage() {
       >
         <Form form={form} layout="vertical">
           {/* Section 1: 基本信息 */}
-          <Divider orientation="left">基本信息</Divider>
+          <Divider titlePlacement="left">基本信息</Divider>
           <Form.Item
             name="name"
             label="规则名称"
@@ -477,7 +477,7 @@ export default function WritebackRulesListPage() {
           </Form.Item>
 
           {/* Section 2: 宜搭配置 */}
-          <Divider orientation="left">宜搭配置</Divider>
+          <Divider titlePlacement="left">宜搭配置</Divider>
           <Form.Item
             name="yida_app_type"
             label="宜搭应用类型"
@@ -508,7 +508,7 @@ export default function WritebackRulesListPage() {
           </Form.Item>
 
           {/* Section 3: 字段映射 (Phase 9 sub-table row UI per D-03) */}
-          <Divider orientation="left">字段映射</Divider>
+          <Divider titlePlacement="left">字段映射</Divider>
           <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 8 }}>
             审批通过后，中间件将根据以下映射更新宜搭表单字段。保存后点击「同步宜搭组件」获取字段列表。
           </Text>

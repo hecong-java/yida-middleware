@@ -55,6 +55,13 @@ class Scheme(Base):
     subform_component_id = Column(String(100), nullable=False)
     entry_id_yida_field = Column(String(100), default="")
 
+    # Sub-table field groups for Kingdee APIs that use named sub-arrays
+    # (e.g. supplier: entry_bank, entry_linkman, entry_groupstandard).
+    # Schema: {"entry_bank": ["accountname", "bank_number", "bankaccount"], ...}
+    # When present, fields listed here are removed from the header payload
+    # and placed into the named sub-array as a single row.
+    subtable_field_groups = Column(JSON, default=dict)
+
     # Field mappings (scheme-level, shared by all steps)
     field_mapping = Column(JSON, default=dict)          # {kingdee_field: yida_component_id}
     constant_fields = Column(JSON, default=dict)         # main table constant values

@@ -7,28 +7,34 @@ import {
   FileTextOutlined,
   BellOutlined,
   LogoutOutlined,
+  RetweetOutlined,
 } from '@ant-design/icons';
 import { Button, Dropdown, message } from 'antd';
 import type { MenuDataItem } from '@ant-design/pro-layout';
 
 const menuItems: MenuDataItem[] = [
   {
-    path: '/admin/',
+    path: '/',
     name: '\u4eea\u8868\u677f',
     icon: <DashboardOutlined />,
   },
   {
-    path: '/admin/schemes',
+    path: '/schemes',
     name: '\u65b9\u6848\u7ba1\u7406',
     icon: <AppstoreOutlined />,
   },
   {
-    path: '/admin/logs',
+    path: '/writeback-rules',
+    name: '\u56de\u5199\u89c4\u5219',
+    icon: <RetweetOutlined />,
+  },
+  {
+    path: '/logs',
     name: '\u540c\u6b65\u65e5\u5fd7',
     icon: <FileTextOutlined />,
   },
   {
-    path: '/admin/settings/alerts',
+    path: '/settings/alerts',
     name: '\u544a\u8b66\u8bbe\u7f6e',
     icon: <BellOutlined />,
   },
@@ -44,7 +50,7 @@ export default function AuthLayout() {
     localStorage.removeItem('admin_token');
     localStorage.removeItem('admin_username');
     message.success('\u767b\u51fa\u6210\u529f');
-    navigate('/admin/login');
+    navigate('/login');
   };
 
   return (
@@ -67,7 +73,7 @@ export default function AuthLayout() {
                 key: 'change-password',
                 icon: <LogoutOutlined />,
                 label: '\u4fee\u6539\u5bc6\u7801',
-                onClick: () => navigate('/admin/change-password'),
+                onClick: () => navigate('/change-password'),
               },
               {
                 key: 'logout',

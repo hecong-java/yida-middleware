@@ -6,6 +6,7 @@ Supports subform-based entry extraction where one form instance
 contains multiple entry rows inside a subform component.
 """
 
+import json
 from collections.abc import Callable
 
 import structlog
@@ -94,11 +95,23 @@ ENTRY_ID_YIDA_FIELD: str = ""
 
 
 def _convert_timestamp_to_date(value) -> str:
-    """Convert timestamp (milliseconds) or ISO date string to YYYY-MM-DD."""
+    """Convert timestamp (milliseconds) or ISO date string to YYYY-MM-DD.
+
+    Accepts numeric or string-wrapped numeric timestamps. YiDa dateField
+    values are returned as JSON strings (e.g., "1780243200000"), which
+    must be coerced to float before division.
+    """
     if value is None or value == "":
         return ""
     if isinstance(value, (int, float)):
         return datetime.fromtimestamp(value / 1000, tz=timezone.utc).strftime("%Y-%m-%d")
+    if isinstance(value, str):
+        stripped = value.strip()
+        try:
+            ts = float(stripped)
+            return datetime.fromtimestamp(ts / 1000, tz=timezone.utc).strftime("%Y-%m-%d")
+        except (ValueError, TypeError):
+            return value
     return str(value)
 
 
@@ -165,8 +178,60 @@ def _convert_subform(value):
 
 
 def _convert_json_array(value):
-    """Convert imageField/attachmentField (JSONArray) -- passthrough."""
-    return value if isinstance(value, list) else []
+    """Convert imageField/attachmentField (JSONArray) -- passthrough.
+
+    YiDa may return attachment data as a JSON string; parse it into a list.
+    """
+    if isinstance(value, list):
+        return value
+    if isinstance(value, str):
+        try:
+            parsed = json.loads(value)
+            if isinstance(parsed, list):
+                return parsed
+        except (json.JSONDecodeError, TypeError):
+            pass
+    return []
+
+
+def extract_attachment_property(value, property_name: str):
+    """Extract a specific property from the first item in a YiDa attachment JSON array.
+
+    YiDa attachment fields return a JSON array of file objects:
+    [{"downloadUrl": "...", "name": "...", "size": 123, "fileUuid": "...", ...}]
+
+    Supported property names:
+    - Any key from the attachment object: downloadUrl, name, size, fileUuid, url, previewUrl
+    - "__count__": returns the number of attachments (int)
+
+    Args:
+        value: Raw attachment data (JSON string or parsed list).
+        property_name: Property to extract from the first attachment object.
+
+    Returns:
+        Extracted property value, or "" if extraction fails.
+    """
+    if value is None or value == "":
+        return ""
+    # Parse JSON string if needed
+    if isinstance(value, str):
+        try:
+            parsed = json.loads(value)
+        except (json.JSONDecodeError, TypeError):
+            return ""
+    else:
+        parsed = value
+    if not isinstance(parsed, list):
+        return ""
+    # Special pseudo-property: attachment count
+    if property_name == "__count__":
+        return len(parsed)
+    # Extract from first attachment object
+    if not parsed:
+        return ""
+    first = parsed[0] if isinstance(parsed[0], dict) else {}
+    result = first.get(property_name, "")
+    return result if result is not None else ""
 
 
 def _convert_address(value):
@@ -184,6 +249,44 @@ def _convert_hyperlink(value):
     return str(value) if value is not None else ""
 
 
+def _convert_association_form(value):
+    """Convert AssociationFormField -- extract title from associated form data.
+
+    YiDa returns associationFormField values as a JSON-encoded string containing
+    an array of associated form records.  Each record has fields like:
+    formType, formUuid, instanceId, subTitle, appType, title.
+
+    The value may be double-encoded (a JSON string inside a JSON string),
+    so we try parsing up to two levels deep.
+
+    Returns the ``title`` field from the first associated record (e.g. "供应商"),
+    falling back to the raw string when parsing fails.
+    """
+    if value is None or value == "":
+        return ""
+    # Pre-parsed list (rare, but handle gracefully).
+    if isinstance(value, list):
+        if value and isinstance(value[0], dict):
+            return value[0].get("title", str(value[0]))
+        return str(value[0]) if value else ""
+    # Common case: JSON string (possibly double-encoded).
+    if isinstance(value, str):
+        try:
+            parsed = json.loads(value)
+            # Handle double-encoding: first parse returned a string, parse again.
+            if isinstance(parsed, str):
+                parsed = json.loads(parsed)
+            if isinstance(parsed, list) and parsed:
+                first = parsed[0]
+                if isinstance(first, dict):
+                    return first.get("title", str(first))
+                return str(first)
+            return str(parsed) if parsed else ""
+        except (json.JSONDecodeError, TypeError):
+            return value
+    return str(value)
+
+
 def apply_field_mapping(
     data: dict,
     mapping: dict[str, list[str] | str],
@@ -193,12 +296,24 @@ def apply_field_mapping(
 
     Per D-01, D-04 (Phase 9): each source field maps to a list of target
     field names. The same source value is propagated to every target.
+
+    Supports dot notation for attachment property extraction:
+    source_key "attachmentField_xxx.downloadUrl" extracts the downloadUrl
+    property from the attachment JSON array stored in data[attachmentField_xxx].
     """
     result: dict = {}
     for source_key, targets in mapping.items():
-        if source_key not in data:
+        # Handle dot notation: componentId.propertyName for attachments
+        if "." in source_key and isinstance(source_key, str):
+            parts = source_key.split(".", 1)
+            base_key, prop_name = parts[0], parts[1]
+            if base_key not in data:
+                continue
+            raw_value = extract_attachment_property(data[base_key], prop_name)
+        elif source_key in data:
+            raw_value = data[source_key]
+        else:
             continue
-        raw_value = data[source_key]
         if raw_value == "" or raw_value is None:
             continue
         if isinstance(targets, str):
@@ -236,7 +351,8 @@ TYPE_CONVERTERS: dict[str, Callable] = {
     "citySelectField": _convert_multiselect,
     "richTextField": _convert_text,
     "hyperlinkField": _convert_hyperlink,
-    "associationField": _convert_json_array,
+    "associationField": _convert_association_form,
+    "AssociationFormField": _convert_association_form,
 }
 
 
@@ -384,7 +500,16 @@ def _build_entry(
     # Map entry fields from YiDa.
     for kingdee_field, mapping_value in entry_map.items():
         yida_component_id = _yida_id(mapping_value)
-        raw_value = form_data.get(yida_component_id, "")
+        # Handle dot notation for attachment property extraction:
+        # e.g. "attachmentField_xxx.downloadUrl" extracts downloadUrl
+        # from the first item of the attachment JSON array.
+        if "." in yida_component_id and isinstance(yida_component_id, str):
+            base_id, prop_name = yida_component_id.split(".", 1)
+            raw_value = form_data.get(base_id, "")
+            if raw_value:
+                raw_value = extract_attachment_property(raw_value, prop_name)
+        else:
+            raw_value = form_data.get(yida_component_id, "")
         # Skip optional fields when empty (e.g. id for new orders).
         if not raw_value and not _is_required(mapping_value):
             continue
@@ -424,6 +549,8 @@ def _validate_required_fields(
     errors: list[str] = []
 
     # Normalize to a list of (component_id, required) pairs covering both formats.
+    # Dot-notation values (e.g. "fujian1.downloadUrl") are split so that
+    # validation checks the base component ID only, not the full dotted key.
     _validation_pairs: list[tuple[str, bool]] = []
     _has_1to1 = False
     for kingdee_field, mapping_value in _field_map.items():
@@ -434,7 +561,11 @@ def _validate_required_fields(
             _has_1to1 = True
             if not _is_required(mapping_value):
                 continue
-            _validation_pairs.append((_yida_id(mapping_value), True))
+            comp_id = _yida_id(mapping_value)
+            # For dot-notation, validate only the base component ID.
+            if "." in comp_id and isinstance(comp_id, str):
+                comp_id = comp_id.split(".", 1)[0]
+            _validation_pairs.append((comp_id, True))
 
     for idx, instance in enumerate(instances):
         form_data = instance.get("formData", {})

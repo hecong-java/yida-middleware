@@ -2,6 +2,7 @@
 
 import asyncio
 import time
+import uuid
 from typing import Optional
 
 import httpx
@@ -47,11 +48,15 @@ class KingdeeTokenManager:
 
     async def _fetch_token(self) -> str:
         """Call Kingdee OAuth2 endpoint. WARNING on failure per D-05."""
-        url = f"{settings.KINGDEE_HOST}/kapi/v2/oauth2/token"
+        url = f"{settings.KINGDEE_HOST}/kapi/oauth2/getToken"
         body = {
-            "id": settings.KINGDEE_APP_ID,
-            "secret": settings.KINGDEE_APP_SECRET,
-            "grantType": "client_credentials",
+            "client_id": settings.KINGDEE_APP_ID,
+            "client_secret": settings.KINGDEE_APP_SECRET,
+            "username": settings.KINGDEE_USERNAME,
+            "accountId": settings.KINGDEE_ACCOUNT_ID,
+            "nonce": uuid.uuid4().hex,
+            "timestamp": str(int(time.time() * 1000)),
+            "language": "zh_CN",
         }
         try:
             async with httpx.AsyncClient(timeout=30.0) as client:
@@ -62,7 +67,21 @@ class KingdeeTokenManager:
             logger.warning("kingdee_token_fetch_failed", error=str(exc))
             raise
 
-        self._token = data["access_token"]
+        logger.info("kingdee_token_response", keys=list(data.keys()), data=data)
+
+        # Kingdee different versions return different field names:
+        # - v2: {"access_token": "xxx", "expires_in": 7200}
+        # - Older: {"data": {"access_token": "xxx"}} or {"token": "xxx"}
+        if "access_token" in data:
+            self._token = data["access_token"]
+        elif "data" in data and isinstance(data["data"], dict) and "access_token" in data["data"]:
+            self._token = data["data"]["access_token"]
+        elif "token" in data:
+            self._token = data["token"]
+        else:
+            logger.error("kingdee_token_unexpected_format", response=data)
+            raise ValueError(f"Unexpected Kingdee token response, keys: {list(data.keys())}")
+
         expires_in = data.get("expires_in", 7200)
         self._expires_at = time.monotonic() + expires_in
         logger.info("kingdee_token_refreshed", expires_in=expires_in)

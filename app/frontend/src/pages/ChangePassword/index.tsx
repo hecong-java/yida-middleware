@@ -15,7 +15,7 @@ export default function ChangePasswordPage() {
     try {
       await authApi.changePassword(values.old_password, values.new_password);
       message.success('密码修改成功');
-      navigate('/admin/', { replace: true });
+      navigate('/', { replace: true });
     } catch (err: any) {
       if (err.response?.status === 401) {
         message.error('旧密码不正确');

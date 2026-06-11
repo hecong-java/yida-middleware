@@ -131,6 +131,13 @@ async def sync_purchase_order(
                     "yida_system_token": scheme.yida_system_token,
                     "yida_user_id": scheme.yida_user_id,
                     "form_components": scheme.form_components or {},
+                    "field_mapping": scheme.field_mapping or {},
+                    "constant_fields": scheme.constant_fields or {},
+                    "entry_constant_fields": scheme.entry_constant_fields or {},
+                    "entry_org_fields": scheme.entry_org_fields or {},
+                    "subform_component_id": scheme.subform_component_id or "",
+                    "entry_id_yida_field": scheme.entry_id_yida_field or "",
+                    "subtable_field_groups": scheme.subtable_field_groups or {},
                 }
                 # Build trigger data from fetched instances
                 trigger_data = instances[0] if instances else {}

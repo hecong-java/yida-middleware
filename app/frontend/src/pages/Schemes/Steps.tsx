@@ -90,6 +90,7 @@ const COMPONENT_TYPE_ZH: Record<string, string> = {
   EmployeeField: '人员',
   TableField: '明细表',
   SerialNumberField: '流水号',
+  AssociationFormField: '关联',
 };
 
 /** 结构性组件，不是实际表单字段，不应出现在映射列表中 */
@@ -231,17 +232,15 @@ export default function StepsPage() {
     entry_org_fields: Record<string, string>;
     subform_component_id: string;
     entry_id_yida_field: string;
+    subtable_field_groups: Record<string, string[] | Record<string, string>>;
   }>({
     field_mapping: {}, constant_fields: {}, entry_constant_fields: {},
     entry_org_fields: {}, subform_component_id: '', entry_id_yida_field: '',
+    subtable_field_groups: {},
   });
   const [savingConfig, setSavingConfig] = useState(false);
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
-
-  // Group components for subform selection dropdown
-  const componentGroups = useMemo(() => groupComponents(formComponents), [formComponents]);
-  const subformOptions = componentGroups.subforms;
 
   useEffect(() => {
     if (id) fetchData(id);
@@ -265,6 +264,7 @@ export default function StepsPage() {
         entry_org_fields: sd?.entry_org_fields || {},
         subform_component_id: sd?.subform_component_id || '',
         entry_id_yida_field: sd?.entry_id_yida_field || '',
+        subtable_field_groups: sd?.subtable_field_groups || {},
       });
       const compData = compRes.data;
       if (Array.isArray(compData?.components)) {
@@ -303,7 +303,37 @@ export default function StepsPage() {
     if (!id) return;
     setSavingConfig(true);
     try {
-      await schemesApi.updateFieldConfig(id, fieldConfig);
+      // Filter out empty keys from field_mapping before saving
+      const cleanMapping: Record<string, string[]> = {};
+      for (const [kf, yids] of Object.entries(fieldConfig.field_mapping || {})) {
+        if (kf.trim()) cleanMapping[kf] = yids;
+      }
+      // Filter out empty sub-table groups before saving
+      const cleanSubtableGroups: Record<string, string[] | Record<string, string>> = {};
+      for (const [name, fields] of Object.entries(fieldConfig.subtable_field_groups || {})) {
+        if (Array.isArray(fields)) {
+          const filtered = (fields || []).filter((f) => f && f.trim());
+          if (name.trim() && filtered.length > 0) {
+            cleanSubtableGroups[name.trim()] = filtered;
+          }
+        } else if (fields && typeof fields === 'object') {
+          // Dict format (attachment property mapping): keep non-empty entries
+          const filtered: Record<string, string> = {};
+          for (const [kdField, prop] of Object.entries(fields)) {
+            if (kdField.trim() && prop && prop.trim()) {
+              filtered[kdField.trim()] = prop.trim();
+            }
+          }
+          if (name.trim() && Object.keys(filtered).length > 0) {
+            cleanSubtableGroups[name.trim()] = filtered;
+          }
+        }
+      }
+      await schemesApi.updateFieldConfig(id, {
+        ...fieldConfig,
+        field_mapping: cleanMapping,
+        subtable_field_groups: cleanSubtableGroups,
+      });
       message.success('字段配置已保存');
     } catch {
       message.error('保存失败，请稍后重试');
@@ -601,6 +631,28 @@ export default function StepsPage() {
             valuePlaceholder="金蝶字段名"
           />
 
+          {/* 金蝶子表分组 — 用于 entry_bank / entry_linkman 等命名子表（非 billentry） */}
+          <div style={{ marginTop: 16, borderTop: '1px solid #f0f0f0', paddingTop: 12 }}>
+            <div style={{ fontWeight: 500, fontSize: 13, marginBottom: 4, color: '#fa8c16' }}>
+              金蝶子表分组
+            </div>
+            <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 8 }}>
+              仅当金蝶 API 使用 <Text code>entry_bank</Text> / <Text code>entry_linkman</Text> 等命名子表
+              （而非 <Text code>billentry</Text>）时配置。
+              下方列出的金蝶字段会从主表抽出，作为单行放入对应子表数组。
+            </Text>
+            <SubTableGroupsEditor
+              groups={fieldConfig.subtable_field_groups}
+              availableFieldNames={Object.keys(fieldConfig.field_mapping || {}).filter(
+                (k) => (fieldConfig.field_mapping[k] || []).length > 0
+              )}
+              fieldMapping={fieldConfig.field_mapping}
+              onChange={(groups) =>
+                setFieldConfig((p) => ({ ...p, subtable_field_groups: groups }))
+              }
+            />
+          </div>
+
           <div style={{ marginTop: 16, borderTop: '1px solid #f0f0f0', paddingTop: 12 }}>
             <Button type="primary" onClick={saveFieldConfig} loading={savingConfig}>保存字段配置</Button>
           </div>
@@ -753,8 +805,8 @@ function groupComponents(components: FormComponent[]) {
 }
 
 /** Auto-populated field mapping: shows ALL yida fields grouped by hierarchy.
- *  mapping format: Record<kingdeeField, yidaFieldId>
- *  UI shows each yida field with an input for the kingdee field name.
+ *  Each row manages its own target list in local state, avoiding cross-row
+ *  coupling that caused "editing one affects others".
  */
 function FieldAutoMapping({
   components,
@@ -769,108 +821,17 @@ function FieldAutoMapping({
 }) {
   const grouped = useMemo(() => groupComponents(components), [components]);
 
-  // Internal reverse map: yidaFieldId -> kingdeeField[] (1:N per D-03)
-  const reverseMap = useMemo(() => {
-    const m = new Map<string, string[]>();
-    for (const [kf, yids] of Object.entries(mapping || {})) {
-      const yidList = Array.isArray(yids) ? yids : (yids ? [yids as unknown as string] : []);
-      for (const yid of yidList) {
-        if (!yid) continue;
-        if (!m.has(yid)) m.set(yid, []);
-        m.get(yid)!.push(kf);
-      }
-    }
-    return m;
-  }, [mapping]);
-
-  // Update by yidaField: rebuild the full mapping from the new list of kingdeeFields
-  const updateMappingForYida = (yidaFieldId: string, kingdeeFields: string[]) => {
-    const next: Record<string, string[]> = {};
-    for (const [kf, yids] of Object.entries(mapping || {})) {
-      const filtered = yids.filter(y => y !== yidaFieldId);
-      if (filtered.length > 0) next[kf] = filtered;
-    }
-    const cleaned = kingdeeFields.map(f => f.trim()).filter(f => f);
-    for (const kf of cleaned) {
-      if (!next[kf]) next[kf] = [];
-      if (!next[kf].includes(yidaFieldId)) {
-        next[kf].push(yidaFieldId);
-      }
-    }
-    onChange(next);
-  };
-
-  const addTargetToYida = (yidaFieldId: string, currentList: string[]) => {
-    updateMappingForYida(yidaFieldId, [...currentList, '']);
-  };
-  const removeTargetFromYida = (yidaFieldId: string, currentList: string[], targetIdx: number) => {
-    updateMappingForYida(yidaFieldId, currentList.filter((_, i) => i !== targetIdx));
-  };
-  const updateTargetInYida = (yidaFieldId: string, currentList: string[], targetIdx: number, value: string) => {
-    updateMappingForYida(yidaFieldId, currentList.map((t, i) => (i === targetIdx ? value : t)));
-  };
-
-  const rowStyle: React.CSSProperties = {
-    display: 'flex', alignItems: 'flex-start', marginBottom: 12, gap: 8, flexDirection: 'column',
-  };
-  const headerStyle: React.CSSProperties = {
-    display: 'flex', alignItems: 'center', width: '100%', gap: 8,
-  };
-  const labelStyle: React.CSSProperties = {
-    width: 180, flexShrink: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-  };
-  const typeStyle: React.CSSProperties = {
-    flexShrink: 0, width: 56, textAlign: 'center',
-  };
-  const targetsContainerStyle: React.CSSProperties = {
-    marginLeft: 244, width: 'calc(100% - 244px)', display: 'flex', flexDirection: 'column', gap: 4,
-  };
-
-  const renderRow = (comp: FormComponent) => {
-    const targets = reverseMap.get(comp.fieldId) || [];
-    return (
-      <div key={comp.fieldId} style={rowStyle}>
-        <div style={headerStyle}>
-          <span style={labelStyle} title={comp.label}>{comp.label}</span>
-          <Tag style={typeStyle}>{COMPONENT_TYPE_ZH[comp.componentName] || comp.componentName}</Tag>
-          {targets.length > 0 && <Tag color="blue">{targets.length} 个目标</Tag>}
-        </div>
-        <div style={targetsContainerStyle}>
-          {targets.length === 0 ? (
-            <Text type="secondary" style={{ fontSize: 12 }}>尚未配置目标字段</Text>
-          ) : (
-            targets.map((kf, targetIdx) => (
-              <Space key={targetIdx} style={{ display: 'flex' }} align="baseline">
-                <Input
-                  value={kf}
-                  onChange={(e) => updateTargetInYida(comp.fieldId, targets, targetIdx, e.target.value)}
-                  placeholder={`${valuePlaceholder} #${targetIdx + 1}`}
-                  style={{ width: 240 }}
-                  allowClear
-                />
-                <Button
-                  type="text"
-                  size="small"
-                  icon={<DeleteOutlined />}
-                  onClick={() => removeTargetFromYida(comp.fieldId, targets, targetIdx)}
-                  aria-label={`删除目标 #${targetIdx + 1}`}
-                />
-              </Space>
-            ))
-          )}
-          <Button
-            type="dashed"
-            size="small"
-            icon={<PlusOutlined />}
-            onClick={() => addTargetToYida(comp.fieldId, targets)}
-            style={{ width: 180 }}
-          >
-            添加目标字段
-          </Button>
-        </div>
-      </div>
-    );
-  };
+  // Per-row component that owns its target list locally.
+  // Only syncs to parent mapping via rebuildFromLocal().
+  const renderRow = (comp: FormComponent) => (
+    <TargetRow
+      key={comp.fieldId}
+      comp={comp}
+      mapping={mapping}
+      onMappingChange={onChange}
+      valuePlaceholder={valuePlaceholder}
+    />
+  );
 
   if (components.length === 0) {
     return <Text type="secondary" style={{ fontSize: 12 }}>请先点击上方「同步宜搭组件」按钮</Text>;
@@ -892,18 +853,142 @@ function FieldAutoMapping({
           <div style={{ fontWeight: 500, fontSize: 13, marginBottom: 6, color: '#722ed1' }}>
             明细表: {sub.label}
           </div>
-          <div style={rowStyle}>
-            <div style={headerStyle}>
-              <span style={labelStyle} title={sub.label}>{sub.label}</span>
-              <Tag color="purple" style={typeStyle}>明细表</Tag>
+          <div style={{ display: 'flex', alignItems: 'flex-start', marginBottom: 12, gap: 8, flexDirection: 'column' }}>
+            <div style={{ display: 'flex', alignItems: 'center', width: '100%', gap: 8 }}>
+              <span style={{ width: 180, flexShrink: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={sub.label}>{sub.label}</span>
+              <Tag color="purple" style={{ flexShrink: 0, width: 56, textAlign: 'center' }}>明细表</Tag>
             </div>
-            <div style={targetsContainerStyle}>
+            <div style={{ marginLeft: 244, width: 'calc(100% - 244px)' }}>
               <Text type="secondary" style={{ fontSize: 12 }}>明细表字段请在子字段中配置</Text>
             </div>
           </div>
           {sub.children.map(renderRow)}
         </div>
       ))}
+    </div>
+  );
+}
+
+
+/** Single YiDa component row with its own local target list.
+ *  Editing this row only rebuilds the global mapping for THIS component's field.
+ */
+function TargetRow({
+  comp,
+  mapping,
+  onMappingChange,
+  valuePlaceholder = '金蝶字段名',
+}: {
+  comp: FormComponent;
+  mapping: Record<string, string[]>;
+  onMappingChange: (mapping: Record<string, string[]>) => void;
+  valuePlaceholder?: string;
+}) {
+  // Derive this component's targets from mapping, stored in local state.
+  const getTargetsFromMapping = () => {
+    const targets: string[] = [];
+    for (const [kf, yids] of Object.entries(mapping || {})) {
+      const yidList = Array.isArray(yids) ? yids : (yids ? [yids as unknown as string] : []);
+      for (const yid of yidList) {
+        if (yid === comp.fieldId) targets.push(kf);
+      }
+    }
+    return targets;
+  };
+
+  const [targets, setTargets] = useState<string[]>(getTargetsFromMapping);
+
+  // Sync from mapping prop when it changes externally (e.g. save/load)
+  const [lastMappingRef, setLastMappingRef] = useState(mapping);
+  if (mapping !== lastMappingRef) {
+    setTargets(getTargetsFromMapping());
+    setLastMappingRef(mapping);
+  }
+
+  // Rebuild global mapping: remove this component from all entries,
+  // then add back with the new target list.
+  const syncToParent = (newTargets: string[]) => {
+    const next: Record<string, string[]> = {};
+    for (const [kf, yids] of Object.entries(mapping || {})) {
+      const filtered = yids.filter(y => y !== comp.fieldId);
+      if (filtered.length > 0) next[kf] = filtered;
+    }
+    for (const kf of newTargets) {
+      const trimmed = kf.trim();
+      if (!trimmed) continue; // skip empty targets on sync
+      if (!next[trimmed]) next[trimmed] = [];
+      if (!next[trimmed].includes(comp.fieldId)) {
+        next[trimmed].push(comp.fieldId);
+      }
+    }
+    onMappingChange(next);
+  };
+
+  const handleAdd = () => {
+    setTargets(prev => [...prev, '']);
+  };
+
+  const handleRemove = (idx: number) => {
+    const next = targets.filter((_, i) => i !== idx);
+    setTargets(next);
+    syncToParent(next);
+  };
+
+  const handleChange = (idx: number, value: string) => {
+    const next = targets.map((t, i) => (i === idx ? value : t));
+    setTargets(next);
+    // Only sync to parent if the value is non-empty (avoid polluting mapping)
+    if (value.trim()) {
+      syncToParent(next);
+    }
+  };
+
+  const handleBlur = () => {
+    // On blur, sync everything (cleanup empty entries)
+    syncToParent(targets);
+  };
+
+  return (
+    <div style={{ display: 'flex', alignItems: 'flex-start', marginBottom: 12, gap: 8, flexDirection: 'column' }}>
+      <div style={{ display: 'flex', alignItems: 'center', width: '100%', gap: 8 }}>
+        <span style={{ width: 180, flexShrink: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={comp.label}>{comp.label}</span>
+        <Tag style={{ flexShrink: 0, width: 56, textAlign: 'center' }}>{COMPONENT_TYPE_ZH[comp.componentName] || comp.componentName}</Tag>
+        {targets.filter(t => t.trim()).length > 0 && <Tag color="blue">{targets.filter(t => t.trim()).length} 个目标</Tag>}
+      </div>
+      <div style={{ marginLeft: 244, width: 'calc(100% - 244px)', display: 'flex', flexDirection: 'column', gap: 4 }}>
+        {targets.length === 0 ? (
+          <Text type="secondary" style={{ fontSize: 12 }}>尚未配置目标字段</Text>
+        ) : (
+          targets.map((kf, targetIdx) => (
+            <Space key={targetIdx} style={{ display: 'flex' }} align="baseline">
+              <Input
+                value={kf}
+                onChange={(e) => handleChange(targetIdx, e.target.value)}
+                onBlur={handleBlur}
+                placeholder={`${valuePlaceholder} #${targetIdx + 1}`}
+                style={{ width: 240 }}
+                allowClear
+              />
+              <Button
+                type="text"
+                size="small"
+                icon={<DeleteOutlined />}
+                onClick={() => handleRemove(targetIdx)}
+                aria-label={`删除目标 #${targetIdx + 1}`}
+              />
+            </Space>
+          ))
+        )}
+        <Button
+          type="dashed"
+          size="small"
+          icon={<PlusOutlined />}
+          onClick={handleAdd}
+          style={{ width: 180 }}
+        >
+          添加目标字段
+        </Button>
+      </div>
     </div>
   );
 }
@@ -1181,5 +1266,282 @@ function CopyPathButton({ path }: { path: string }) {
         }}
       />
     </Tooltip>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// SubTableGroupsEditor: structured editor for subtable_field_groups
+// Supports two formats:
+//   List:  {subtable_name: [kingdee_field_names]}  — for regular sub-tables
+//   Dict:  {subtable_name: {kd_field: attachment_prop}} — for attachment expansion
+// Auto-detects attachment fields and shows property mapping UI.
+// ---------------------------------------------------------------------------
+
+// Attachment properties available for mapping
+const ATTACHMENT_PROPERTIES = [
+  { value: 'downloadUrl', label: '下载地址 (downloadUrl)' },
+  { value: 'name', label: '文件名 (name)' },
+  { value: 'previewUrl', label: '预览地址 (previewUrl)' },
+  { value: 'size', label: '文件大小 (size)' },
+  { value: 'fileUuid', label: '文件ID (fileUuid)' },
+  { value: 'url', label: 'URL (url)' },
+  { value: '__count__', label: '附件数量 (__count__)' },
+] as const;
+
+function isAttachmentMapping(
+  groupName: string,
+  fieldMapping: Record<string, string[]>,
+): boolean {
+  const sources = fieldMapping?.[groupName];
+  if (!Array.isArray(sources)) return false;
+  return sources.some(
+    (s) =>
+      typeof s === 'string' &&
+      (s.startsWith('attachmentField_') || s.startsWith('imageField_')),
+  );
+}
+
+function SubTableGroupsEditor({
+  groups,
+  availableFieldNames,
+  fieldMapping,
+  onChange,
+}: {
+  groups: Record<string, string[] | Record<string, string>>;
+  availableFieldNames: string[];
+  fieldMapping: Record<string, string[]>;
+  onChange: (groups: Record<string, string[] | Record<string, string>>) => void;
+}) {
+  const entries = Object.entries(groups || {});
+
+  const handleAdd = () => {
+    onChange({ ...groups, ['entry_new_' + (entries.length + 1)]: [] });
+  };
+
+  const handleRename = (oldName: string, newName: string) => {
+    if (!newName.trim() || newName === oldName) return;
+    const next: Record<string, string[] | Record<string, string>> = {};
+    for (const [k, v] of Object.entries(groups)) {
+      next[k === oldName ? newName : k] = v;
+    }
+    onChange(next);
+  };
+
+  const handleRemove = (name: string) => {
+    const next = { ...groups };
+    delete next[name];
+    onChange(next);
+  };
+
+  if (entries.length === 0) {
+    return (
+      <div>
+        <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 8 }}>
+          暂未配置子表分组。采购订单等使用 billentry 的 API 无需配置。
+        </Text>
+        <Button
+          type="dashed"
+          size="small"
+          icon={<PlusOutlined />}
+          onClick={handleAdd}
+        >
+          添加子表分组
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      {entries.map(([name, fields]) => {
+        const isAttachment = isAttachmentMapping(name, fieldMapping);
+        return (
+          <Card
+            key={name}
+            size="small"
+            style={{
+              marginBottom: 8,
+              background: isAttachment ? '#f6ffed' : '#fffbe6',
+              borderColor: isAttachment ? '#b7eb8f' : '#ffe58f',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+              <Tag color={isAttachment ? 'green' : 'orange'} style={{ flexShrink: 0 }}>
+                {isAttachment ? '附件子表' : '子表'}
+              </Tag>
+              <Input
+                defaultValue={name}
+                onBlur={(e) => handleRename(name, e.target.value.trim())}
+                placeholder="子表名 (如 entry_bank)"
+                style={{ width: 220 }}
+              />
+              <div style={{ flex: 1 }} />
+              <Popconfirm
+                title={`确定删除子表「${name}」？`}
+                onConfirm={() => handleRemove(name)}
+                okText="确定"
+                cancelText="取消"
+              >
+                <Button type="text" size="small" danger icon={<DeleteOutlined />} />
+              </Popconfirm>
+            </div>
+
+            {isAttachment ? (
+              /* Attachment property mapping: dict format */
+              <AttachmentMappingEditor
+                mappings={
+                  (fields && typeof fields === 'object' && !Array.isArray(fields))
+                    ? fields as Record<string, string>
+                    : {}
+                }
+                onChange={(mappings) => onChange({ ...groups, [name]: mappings })}
+              />
+            ) : (
+              /* Regular field selection: list format */
+              <div>
+                <Text type="secondary" style={{ fontSize: 12, display: 'block', marginBottom: 4 }}>
+                  包含的金蝶字段（从上方字段映射中选择）
+                </Text>
+                <Select
+                  mode="multiple"
+                  value={Array.isArray(fields) ? fields : []}
+                  onChange={(vals) => onChange({ ...groups, [name]: vals })}
+                  placeholder="选择要放入此子表的字段"
+                  style={{ width: '100%' }}
+                  options={availableFieldNames.map((n) => ({ value: n, label: n }))}
+                  allowClear
+                  maxTagCount="responsive"
+                />
+              </div>
+            )}
+          </Card>
+        );
+      })}
+      <Button
+        type="dashed"
+        size="small"
+        icon={<PlusOutlined />}
+        onClick={handleAdd}
+        style={{ marginTop: 4 }}
+      >
+        添加子表分组
+      </Button>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// AttachmentMappingEditor: key-value editor for attachment → Kingdee field mapping
+// Each row: {金蝶字段名} ← {附件属性}
+// ---------------------------------------------------------------------------
+
+function AttachmentMappingEditor({
+  mappings,
+  onChange,
+}: {
+  mappings: Record<string, string>;
+  onChange: (mappings: Record<string, string>) => void;
+}) {
+  const entries = Object.entries(mappings || {});
+  const [showSample, setShowSample] = useState(false);
+
+  const handleAdd = () => {
+    onChange({ ...mappings, ['field_' + (entries.length + 1)]: 'downloadUrl' });
+  };
+
+  const handleUpdate = (kdField: string, prop: string, newKdField?: string, newProp?: string) => {
+    const next: Record<string, string> = {};
+    for (const [k, v] of entries) {
+      if (k === kdField && v === prop) {
+        next[newKdField || k] = newProp || v;
+      } else {
+        next[k] = v;
+      }
+    }
+    onChange(next);
+  };
+
+  const handleRemove = (kdField: string, prop: string) => {
+    const next: Record<string, string> = {};
+    for (const [k, v] of entries) {
+      if (k !== kdField || v !== prop) {
+        next[k] = v;
+      }
+    }
+    onChange(next);
+  };
+
+  return (
+    <div>
+      <div style={{ display: 'flex', alignItems: 'center', marginBottom: 4 }}>
+        <Text type="secondary" style={{ fontSize: 12 }}>
+          配置金蝶字段 ← 附件属性映射
+        </Text>
+        <Button
+          type="link"
+          size="small"
+          onClick={() => setShowSample(!showSample)}
+          style={{ padding: 0, marginLeft: 8, fontSize: 12 }}
+        >
+          {showSample ? '收起示例' : '查看附件数据示例'}
+        </Button>
+      </div>
+
+      {showSample && (
+        <Card
+          size="small"
+          style={{
+            marginBottom: 8,
+            background: '#f5f5f5',
+            fontSize: 12,
+            fontFamily: 'monospace',
+          }}
+        >
+          <Text strong style={{ fontSize: 12 }}>宜搭附件字段返回的数据格式：</Text>
+          <pre style={{ margin: '4px 0 0', fontSize: 11, color: '#666', whiteSpace: 'pre-wrap' }}>
+{`[{
+  "downloadUrl": "https://xxx.aliwork.com/ossFileHandle?...&type=download",
+  "name": "供应商新建流程.jpg",
+  "previewUrl": "https://xxx.aliwork.com/ossFileHandle?...&type=open",
+  "size": 285300,
+  "fileUuid": "APP_XXX_FILE_UUID",
+  "url": "https://xxx.aliwork.com/ossFileHandle?...&type=download"
+}]`}
+          </pre>
+          <Text type="secondary" style={{ fontSize: 11, display: 'block', marginTop: 4 }}>
+            可选属性：downloadUrl（下载地址）、name（文件名）、previewUrl（预览地址）、size（文件大小）、fileUuid（文件ID）、url（地址）、__count__（附件数量）
+          </Text>
+        </Card>
+      )}
+
+      {entries.map(([kdField, prop]) => (
+        <div key={kdField + '_' + prop} style={{ display: 'flex', gap: 4, marginBottom: 4 }}>
+          <Input
+            value={kdField}
+            onChange={(e) => handleUpdate(kdField, prop, e.target.value, undefined)}
+            placeholder="金蝶字段名"
+            style={{ flex: 1 }}
+          />
+          <Text style={{ lineHeight: '32px', color: '#999' }}>←</Text>
+          <Select
+            value={prop}
+            onChange={(val) => handleUpdate(kdField, prop, undefined, val)}
+            style={{ flex: 1 }}
+            options={ATTACHMENT_PROPERTIES.map((p) => ({ value: p.value, label: p.label }))}
+          />
+          <Button
+            type="text"
+            size="small"
+            danger
+            icon={<DeleteOutlined />}
+            onClick={() => handleRemove(kdField, prop)}
+            style={{ flexShrink: 0 }}
+          />
+        </div>
+      ))}
+      <Button type="dashed" size="small" icon={<PlusOutlined />} onClick={handleAdd}>
+        添加映射
+      </Button>
+    </div>
   );
 }

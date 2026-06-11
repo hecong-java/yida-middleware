@@ -6,6 +6,7 @@ retry/timeout, and four trigger/target combinations.
 
 import asyncio
 import re
+from collections.abc import Callable
 
 import structlog
 
@@ -165,6 +166,68 @@ def _get_component_type_map(scheme_config: dict) -> dict:
     return type_map
 
 
+# --- Attachment auto-expansion helpers ---
+
+
+def _is_attachment_data(value) -> bool:
+    """Check if a value looks like a YiDa attachment JSON array.
+
+    Handles both parsed lists and JSON strings (YiDa may return either).
+    """
+    if isinstance(value, list) and value and isinstance(value[0], dict):
+        return "downloadUrl" in value[0] or "fileUuid" in value[0]
+    # YiDa often returns attachment data as a JSON-encoded string.
+    if isinstance(value, str) and '"downloadUrl"' in value:
+        import json
+        try:
+            parsed = json.loads(value)
+            if isinstance(parsed, list) and parsed and isinstance(parsed[0], dict):
+                return True
+        except (json.JSONDecodeError, TypeError):
+            pass
+    return False
+
+
+# Naming convention: sub-table field suffix → attachment property.
+_ATTACHMENT_SUFFIX_MAP: dict[str, str] = {
+    "url": "downloadUrl",
+    "name": "name",
+    "number": "__count__",
+    "id": "fileUuid",
+    "size": "size",
+    "previewurl": "previewUrl",
+}
+
+
+def _expand_attachment_to_row(
+    row: dict,
+    table_name: str,
+    table_fields: list,
+    attachment_value,
+    extract_fn: Callable,
+) -> None:
+    """Auto-expand attachment JSON array into sub-table fields using naming convention.
+
+    Convention: for a sub-table named "fujian1", fields like:
+      fujian1_url    → extract downloadUrl
+      fujian1_name   → extract name
+      fujian1_number → extract __count__ (attachment count)
+      fujian1_id     → extract fileUuid
+      fujian1_size   → extract size
+    """
+    prefix = f"{table_name}_"
+    for field_name in table_fields:
+        if not isinstance(field_name, str) or not field_name.startswith(prefix):
+            continue
+        suffix = field_name[len(prefix):]
+        prop_name = _ATTACHMENT_SUFFIX_MAP.get(suffix)
+        if not prop_name:
+            continue
+        value = extract_fn(attachment_value, prop_name)
+        if value != "" and value is not None:
+            row[field_name] = value
+
+
 async def execute_single_step(
     step,  # SchemeStep ORM object
     trigger_data: dict,
@@ -186,7 +249,7 @@ async def execute_single_step(
     """
     from app.services.transform import (
         build_kingdee_payload, reverse_transform_to_yida, convert_by_type,
-        filter_writeback_fields,
+        filter_writeback_fields, extract_attachment_property,
         _ENTRY_CONSTANT_FIELDS, _ENTRY_ORG_FIELDS, _convert_timestamp_to_date,
     )
     from app.services.kingdee_service import call_kingdee_api
@@ -233,6 +296,22 @@ async def execute_single_step(
     sc = scheme_config or {}
     type_map = _get_component_type_map(sc)
 
+    # Fallback: infer type from YiDa component ID prefix when form_components
+    # doesn't list the field (e.g. after schema edits or stale sync).
+    for _yida_sources in resolved_mapping.values():
+        _sources = _yida_sources if isinstance(_yida_sources, list) else [_yida_sources]
+        for _src in _sources:
+            if not isinstance(_src, str) or _src in type_map:
+                continue
+            if _src.startswith("dateField_"):
+                type_map[_src] = "DateField"
+            elif _src.startswith("attachmentField_") or _src.startswith("imageField_"):
+                type_map[_src] = "AttachmentField"
+            elif _src.startswith("associationFormField_") or _src.startswith("associationField_"):
+                type_map[_src] = "AssociationFormField"
+            elif _src.startswith("multiSelectField_") or _src.startswith("checkboxField_"):
+                type_map[_src] = "MultiSelectField"
+
     # Auto-detect subform_component_id when not explicitly configured:
     # look for the first TableField component in form_components.
     if not subform_component_id and type_map:
@@ -254,6 +333,51 @@ async def execute_single_step(
         target_type=target_type,
     )
 
+    def _resolve_1n_source(yida_source, data: dict):
+        """Handle 1:N field mapping: when yida_source is a list of component IDs,
+        return (value, comp_type) from the first source with a non-empty value.
+        For single string sources, returns (value, comp_type) directly.
+
+        YiDa associationFormField stores values under {fieldId}_id in formData,
+        so we try both the raw fieldId and the _id suffixed key.
+
+        Supports dot notation for attachment property extraction:
+        "attachmentField_xxx.downloadUrl" extracts downloadUrl from
+        the attachment JSON array. Dot-notation sources skip type conversion
+        (comp_type is returned as "").
+        """
+        def _lookup(src: str) -> tuple:
+            """Look up a source ID in data, trying _id suffix for association fields.
+            Supports dot notation: componentId.propertyName for attachment fields."""
+            # Dot notation: extract specific property from attachment JSON array
+            if "." in src:
+                base_id, prop_name = src.split(".", 1)
+                raw = data.get(base_id, "")
+                if raw == "" or raw is None:
+                    raw = data.get(f"{base_id}_id", "")
+                if raw != "" and raw is not None:
+                    raw = extract_attachment_property(raw, prop_name)
+                # Return empty comp_type — the property is already a primitive,
+                # no further type conversion needed.
+                return raw, ""
+            raw = data.get(src, "")
+            if raw == "" or raw is None:
+                raw = data.get(f"{src}_id", "")
+            comp = type_map.get(src, "")
+            return raw, comp
+
+        if isinstance(yida_source, list):
+            for src in yida_source:
+                if not isinstance(src, str):
+                    continue
+                raw, comp = _lookup(src)
+                if raw != "" and raw is not None:
+                    return raw, comp
+            return "", ""
+        if isinstance(yida_source, str):
+            return _lookup(yida_source)
+        return "", ""
+
     # Derive identifier_field_id from field_mapping for writeback search
     def _get_identifier_field_id(mapping: dict, field_name: str = "billno") -> str:
         """Extract the YiDa component ID for the given identifier field from a field mapping."""
@@ -274,34 +398,82 @@ async def execute_single_step(
 
             # D-16: Type-aware conversion for each mapped field
             for kingdee_field, yida_source in resolved_mapping.items():
-                raw_value = form_data.get(yida_source, "")
-                # Skip empty values — entry-only fields (id, qty, etc.)
-                # have no header component and would pollute the payload.
+                raw_value, comp_type = _resolve_1n_source(yida_source, form_data)
                 if raw_value == "" or raw_value is None:
                     continue
-                comp_type = type_map.get(yida_source, "")
                 if comp_type:
                     mapped_header[kingdee_field] = convert_by_type(raw_value, comp_type)
                 else:
                     mapped_header[kingdee_field] = raw_value
 
-            payload = {"data": [{**resolved_constants, **mapped_header, "billentry": []}]}
+            # Split out sub-table fields (e.g. entry_bank, entry_linkman) for
+            # Kingdee APIs that use named sub-arrays instead of billentry.
+            # Supports two formats in subtable_field_groups:
+            #   List format: {"entry_bank": ["field1", "field2"]}
+            #     → extracts named fields from mapped_header; auto-expands
+            #       attachment data using naming convention ({name}_url, etc.)
+            #   Dict format: {"fujian1": {"fujian1_url": "downloadUrl", ...}}
+            #     → explicit mapping: key=Kingdee field, value=attachment property
+            #     → only applies when group name exists in mapped_header as attachment data
+            subtable_groups = sc.get("subtable_field_groups") or {}
+            subtable_arrays: dict[str, list[dict]] = {}
+            for table_name, table_fields in subtable_groups.items():
+                row: dict = {}
+                group_value = mapped_header.get(table_name)
+
+                if isinstance(table_fields, dict) and table_fields:
+                    # Dict format: explicit attachment property mapping.
+                    # {"fujian1": {"fujian1_url": "downloadUrl", "fujian1_name": "name"}}
+                    if _is_attachment_data(group_value):
+                        for kd_field, prop_name in table_fields.items():
+                            if not isinstance(prop_name, str) or not isinstance(kd_field, str):
+                                continue
+                            val = extract_attachment_property(group_value, prop_name)
+                            if val != "" and val is not None:
+                                row[kd_field] = val
+                        mapped_header.pop(table_name, None)
+                    # Non-attachment dict: treat values as source field names from mapped_header
+                    else:
+                        for kd_field, source_field in table_fields.items():
+                            if (isinstance(source_field, str) and source_field in mapped_header
+                                    and isinstance(kd_field, str)):
+                                row[kd_field] = mapped_header.pop(source_field)
+
+                elif isinstance(table_fields, list) and table_fields:
+                    # List format: auto-expand attachment via naming convention.
+                    if _is_attachment_data(group_value):
+                        _expand_attachment_to_row(
+                            row, table_name, table_fields,
+                            group_value, extract_attachment_property,
+                        )
+                        mapped_header.pop(table_name, None)
+
+                    # Normal extraction: individual fields from mapped_header.
+                    for f in table_fields:
+                        if isinstance(f, str) and f in mapped_header:
+                            row[f] = mapped_header.pop(f)
+
+                if row and any(v not in (None, "") for v in row.values()):
+                    subtable_arrays[table_name] = [row]
+
+            if subtable_arrays:
+                payload_item = {**resolved_constants, **mapped_header, **subtable_arrays}
+            else:
+                payload_item = {**resolved_constants, **mapped_header, "billentry": []}
+            payload = {"data": [payload_item]}
 
             logger.info("step_payload_built", step_name=step.name, payload=_redact(payload))
 
-            # Build subform entries properly
+            # Build subform entries properly (skip when named sub-tables are used).
             billentry = []
-            if subform_component_id:
+            if subform_component_id and not subtable_arrays:
                 subform_rows = form_data.get(subform_component_id, [])
                 for row in subform_rows:
                     entry = {}
                     for kingdee_field, yida_source in resolved_mapping.items():
-                        raw_value = row.get(yida_source, "")
-                        # Skip empty values — e.g. id="" for new orders would
-                        # cause Kingdee type error (expects Long, not string).
+                        raw_value, comp_type = _resolve_1n_source(yida_source, row)
                         if raw_value == "" or raw_value is None:
                             continue
-                        comp_type = type_map.get(yida_source, "")
                         if comp_type:
                             entry[kingdee_field] = convert_by_type(raw_value, comp_type)
                         else:

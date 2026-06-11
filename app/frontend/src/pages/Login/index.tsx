@@ -18,9 +18,9 @@ export default function LoginPage() {
         localStorage.setItem('admin_username', username);
       }
       if (must_change_password) {
-        navigate('/admin/change-password', { replace: true });
+        navigate('/change-password', { replace: true });
       } else {
-        navigate('/admin/', { replace: true });
+        navigate('/', { replace: true });
       }
     } catch (err: any) {
       if (err.response?.status === 401) {

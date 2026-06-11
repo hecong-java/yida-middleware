@@ -16,6 +16,8 @@ build/
 
 # SQLite database
 data/
+*.db
+app.db
 
 # Testing
 .pytest_cache/
@@ -26,3 +28,12 @@ node_modules/
 # IDE
 .vscode/
 .idea/
+
+# Claude Code / GSD workflow
+.claude/
+.gsd/
+.bg-shell/
+.mcp.json
+
+# Planning notes (local)
+.planning/

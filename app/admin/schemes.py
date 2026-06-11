@@ -55,6 +55,10 @@ class SchemeUpdate(BaseModel):
     constant_fields: dict | None = None
     entry_constant_fields: dict | None = None
     entry_org_fields: dict | None = None
+    # Sub-table field groups for Kingdee APIs that use named sub-arrays
+    # (e.g. supplier: entry_bank, entry_linkman, entry_groupstandard).
+    # Schema: {"entry_bank": ["accountname", "bank_number", ...], ...}
+    subtable_field_groups: dict | None = None
 
     @field_validator("field_mapping", mode="before")
     @classmethod
@@ -123,6 +127,7 @@ def _scheme_to_dict(scheme: Scheme) -> dict:
         "entry_constant_fields": scheme.entry_constant_fields or {},
         "entry_org_fields": scheme.entry_org_fields or {},
         "form_components": scheme.form_components or {},
+        "subtable_field_groups": scheme.subtable_field_groups or {},
         "created_at": scheme.created_at.isoformat() if scheme.created_at else None,
         "updated_at": scheme.updated_at.isoformat() if scheme.updated_at else None,
     }
